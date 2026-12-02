@@ -1,4 +1,4 @@
-# NEET Compass 2.0
+# Zoon 2.0
 
 A complete NEET-UG preparation workspace for Class 11 and Class 12 aspirants, with syllabus tracking, daily planning, focus timing, spaced revision, mock-test analytics, and a mistake notebook.
 

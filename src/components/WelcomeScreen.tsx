@@ -163,7 +163,7 @@ export function WelcomeScreen() {
               </div>
               <div>
                 <span className="font-display text-xl font-bold tracking-tight block">
-                  NEET Compass
+                  Zoon
                 </span>
                 <span className="text-xs text-[#C6D6EC]">Academic Preparation Workspace</span>
               </div>
@@ -203,7 +203,7 @@ export function WelcomeScreen() {
             <div className="space-y-5">
               <div>
                 <h2 className="font-display text-2xl font-bold text-[#23395B] dark:text-white">
-                  Welcome to NEET Compass
+                  Welcome to Zoon
                 </h2>
                 <p className="text-sm text-[#788397] dark:text-[#93A4BC] mt-1">
                   Create a private student account or sign in to sync your study goals, syllabus progress, and profile across devices.
@@ -461,7 +461,7 @@ export function WelcomeScreen() {
 
               <div>
                 <h2 className="font-display text-xl font-bold text-[#23395B] dark:text-white">
-                  Sign In to NEET Compass
+                  Sign In to Zoon
                 </h2>
                 <p className="text-xs text-[#788397] dark:text-[#93A4BC] mt-0.5">
                   Access your cloud-synced study dashboard and revision schedule
@@ -587,7 +587,7 @@ export function WelcomeScreen() {
                   Reset Your Password
                 </h2>
                 <p className="text-xs text-[#788397] dark:text-[#93A4BC] mt-0.5">
-                  Enter the email address linked to your NEET Compass account and we&apos;ll send a password reset link.
+                  Enter the email address linked to your Zoon account and we&apos;ll send a password reset link.
                 </p>
               </div>
 

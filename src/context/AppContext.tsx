@@ -1543,7 +1543,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        app: 'NEET Compass',
+        app: 'Zoon',
         version: 1,
         data: workspace,
       },
@@ -1557,7 +1557,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const parsed = JSON.parse(jsonStr);
       const data: WorkspaceSnapshot = parsed?.data ? parsed.data : parsed;
       if (!data?.profile || !Array.isArray(data?.chapters)) {
-        throw new Error('Invalid NEET Compass backup file.');
+        throw new Error('Invalid Zoon backup file.');
       }
 
       if (isFirebase) {

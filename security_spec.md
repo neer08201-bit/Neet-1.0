@@ -1,4 +1,4 @@
-# Security Specification — NEET Compass Firestore Rules
+# Security Specification — Zoon Firestore Rules
 
 ## 1. Data Invariants
 1. Every document under `/users/{userId}` and its subcollections (`chapters`, `tasks`, `sessions`, `revisions`, `tests`, `mistakes`, `resources`) is strictly private to the authenticated, non-anonymous user whose `request.auth.uid == userId`.

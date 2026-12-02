@@ -179,11 +179,11 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-[#132033] border-r border-[#DCE5F0] dark:border-[#243752] z-30">
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[#E5ECF4] dark:border-[#243752]">
-          <div className="w-8 h-8 rounded-lg bg-[#23395B] dark:bg-[#548B70] flex items-center justify-center shrink-0">
-            <Compass className="w-4 h-4 text-white" />
+          <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 shadow-sm">
+            <img src="/Neet-1.0/icons/zoon-logo.png" alt="Zoon logo" className="w-full h-full object-cover" />
           </div>
           <span className="font-display font-bold text-base tracking-tight text-[#23395B] dark:text-white whitespace-nowrap">
-            NEET Compass
+            Zoon
           </span>
         </div>
 
@@ -551,11 +551,11 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
           <div className="relative w-72 max-w-[82vw] bg-white dark:bg-[#132033] h-full flex flex-col border-r border-[#DCE5F0] dark:border-[#243752] z-10">
             <div className="h-14 px-4 flex items-center justify-between border-b border-[#E5ECF4] dark:border-[#243752]">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[#23395B] dark:bg-[#548B70] flex items-center justify-center">
-                  <Compass className="w-4 h-4 text-white" />
+                <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-sm">
+                  <img src="/Neet-1.0/icons/zoon-logo.png" alt="Zoon logo" className="w-full h-full object-cover" />
                 </div>
                 <span className="font-display font-bold text-sm text-[#23395B] dark:text-white">
-                  NEET Compass
+                  Zoon
                 </span>
               </div>
               <button
@@ -609,7 +609,7 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
           <div className="bg-white dark:bg-[#132033] border border-[#DCE5F0] dark:border-[#243752] rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl">
             <div className="space-y-1.5">
               <h2 id="signout-modal-title" className="font-display text-lg font-bold text-[#23395B] dark:text-white">
-                Sign out of NEET Compass?
+                Sign out of Zoon?
               </h2>
               <p className="text-xs text-[#788397] dark:text-[#93A4BC] leading-relaxed">
                 {mode === 'firebase'
