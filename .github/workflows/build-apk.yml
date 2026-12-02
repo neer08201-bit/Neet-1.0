@@ -1,0 +1,68 @@
+name: Build and publish Zoon APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Create release signing key
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ZOON_KEYSTORE_PASSWORD }}
+        run: |
+          keytool -genkeypair -v \
+            -keystore release.keystore \
+            -storetype PKCS12 \
+            -alias android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEYSTORE_PASSWORD" \
+            -dname "CN=Zoon App, OU=Mobile, O=Zoon, C=IN"
+
+      - name: Build signed APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE: release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ZOON_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: android
+          ANDROID_KEY_PASSWORD: ${{ secrets.ZOON_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleRelease
+
+      - name: Prepare release APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk Zoon-2.0.apk
+
+      - name: Publish APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: zoon-v2.0.0
+          name: Zoon 2.0 APK
+          body: |
+            Installable Android APK for Zoon 2.0.
+
+            App URL: https://neer08201-bit.github.io/Neet-1.0/
+          files: Zoon-2.0.apk
+          make_latest: true
