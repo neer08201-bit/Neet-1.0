@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -19,13 +19,46 @@ import { ResourcesView } from './components/ResourcesView';
 import { SettingsView } from './components/SettingsView';
 import { ChapterRecord, ClassLevel, NavPage } from './types/neet';
 
+const VALID_NAV_PAGES: NavPage[] = [
+  'home',
+  'syllabus',
+  'my-day',
+  'focus',
+  'progress',
+  'planner',
+  'revision',
+  'tests',
+  'mistakes',
+  'resources',
+  'settings',
+  'profile',
+  'privacy',
+  'help',
+];
+
 function WorkspaceRouter() {
   const { mode, loading, needsProfileSetup } = useApp();
-  const [activePage, setActivePage] = useState<NavPage>('home');
+  const [activePage, setActivePage] = useState<NavPage>(() => {
+    const paramPage = new URLSearchParams(window.location.search).get('page') as NavPage | null;
+    return paramPage && VALID_NAV_PAGES.includes(paramPage) ? paramPage : 'home';
+  });
   const [editingProfile, setEditingProfile] = useState(false);
   const [syllabusClass, setSyllabusClass] = useState<ClassLevel>('11');
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [focusChapter, setFocusChapter] = useState<ChapterRecord | null>(null);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; page?: NavPage } | undefined;
+      if (data?.type === 'NEET_NAVIGATE' && data.page && VALID_NAV_PAGES.includes(data.page)) {
+        setEditingProfile(false);
+        setActivePage(data.page);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
 
   if (loading && mode === 'firebase') {
     return (

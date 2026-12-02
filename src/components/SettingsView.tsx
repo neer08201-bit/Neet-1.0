@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, Download, LogOut, Monitor, Moon, RotateCcw, Save, Sun, Upload, UserCheck } from 'lucide-react';
+import { BellRing, CheckCircle2, Cloud, Download, LogOut, Monitor, Moon, RotateCcw, Save, Send, Sun, Upload, UserCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ThemePreference } from '../types/neet';
 
@@ -14,6 +14,10 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
     profile,
     notifPrefs,
     setNotifPrefs,
+    notificationPermission,
+    swReady,
+    enableBrowserPushNotifications,
+    sendTestPushNotification,
     updateProfile,
     setThemePreference,
     signInWithGoogle,
@@ -35,6 +39,7 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
   const [intervalsText, setIntervalsText] = useState(profile.revisionIntervals.join(', '));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pushFeedback, setPushFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setDisplayName(profile.displayName);
@@ -357,18 +362,18 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
         </button>
       </form>
 
-      {/* Notification Preferences */}
+      {/* Notification Preferences & Push Notifications Add-On */}
       <section
         id="notifications-settings"
-        className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4"
+        className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-5"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
-              Reminders & Notifications
+              Reminders & Push Notifications
             </h3>
             <p className="text-xs text-[#788397] dark:text-slate-400">
-              Control in-app reminders shown in the top notification menu
+              Manage in-app study reminders and browser/Service Worker push alerts
             </p>
           </div>
           <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
@@ -380,6 +385,128 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
             />
             Enable Reminders
           </label>
+        </div>
+
+        {/* Browser Push Add-On Panel */}
+        <div className="p-4 rounded-xl bg-[#EEF4FA]/70 dark:bg-[#162740] border border-[#D4E2F1] dark:border-[#294063] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <BellRing className="w-4 h-4 text-[#23395B] dark:text-[#7CC09D]" />
+                <span className="text-sm font-semibold text-[#23395B] dark:text-white">
+                  Device Push Notifications Add-On
+                </span>
+                {notificationPermission === 'granted' && notifPrefs.browserPushEnabled && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#548B70] dark:text-[#7CC09D]">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Active
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#5276A7] dark:text-[#9AB3D5]">
+                {notificationPermission === 'unsupported'
+                  ? 'Browser notifications are not supported in this browser.'
+                  : notificationPermission === 'denied'
+                    ? 'Notifications are blocked in your browser site settings. Allow notifications in browser settings to enable alerts.'
+                    : notificationPermission === 'granted'
+                      ? `Browser permission granted${swReady ? ' · Service Worker active' : ''}. Works without any server private key.`
+                      : 'Receive Focus Timer completion alerts and daily NEET revision reminders directly on this device.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {notificationPermission === 'granted' ? (
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#132033] border border-[#CFE0F2] dark:border-[#2C4467] text-xs font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={notifPrefs.browserPushEnabled}
+                    disabled={!profile.notificationsEnabled}
+                    onChange={(e) =>
+                      setNotifPrefs({ ...notifPrefs, browserPushEnabled: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded text-[#548B70]"
+                  />
+                  Browser Alerts On
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  disabled={notificationPermission === 'unsupported'}
+                  onClick={async () => {
+                    const perm = await enableBrowserPushNotifications();
+                    if (perm === 'granted') {
+                      setPushFeedback('Push notifications enabled on this device.');
+                    } else if (perm === 'denied') {
+                      setPushFeedback(
+                        'Notifications are blocked by your browser. Click the lock/site-info icon in the address bar and allow Notifications, or open in a standalone tab.'
+                      );
+                    } else {
+                      setPushFeedback('Notification prompt was dismissed.');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  Enable Push Notifications
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={notificationPermission === 'unsupported'}
+                onClick={async () => {
+                  const ok = await sendTestPushNotification();
+                  setPushFeedback(
+                    ok
+                      ? 'Test notification sent. Check your system notification tray.'
+                      : 'Browser permission is not granted yet — allow notifications in your browser site settings (or open outside an iframe) and try again.'
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#CFE0F2] dark:border-[#2C4467] bg-white dark:bg-[#132033] text-xs font-medium text-[#23395B] dark:text-[#EBF1F8] hover:bg-[#F5F9FD] dark:hover:bg-[#1C304D] disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" />
+                Send Test Notification
+              </button>
+            </div>
+          </div>
+
+          {pushFeedback && (
+            <p className="text-xs text-[#2E5C47] dark:text-[#8FD3AE]">{pushFeedback}</p>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#D4E2F1] dark:border-[#294063]">
+            <label className="flex items-center gap-2.5 text-xs text-[#253247] dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifPrefs.focusTimerAlerts}
+                disabled={!profile.notificationsEnabled}
+                onChange={(e) =>
+                  setNotifPrefs({ ...notifPrefs, focusTimerAlerts: e.target.checked })
+                }
+                className="w-4 h-4 rounded text-[#548B70]"
+              />
+              Focus timer &amp; break completion push alerts
+            </label>
+
+            <div className="flex items-center gap-2.5">
+              <label
+                htmlFor="daily-reminder-time"
+                className="text-xs text-[#253247] dark:text-slate-300 whitespace-nowrap"
+              >
+                Daily check-in time:
+              </label>
+              <input
+                id="daily-reminder-time"
+                type="time"
+                value={notifPrefs.dailyReminderTime}
+                disabled={!profile.notificationsEnabled}
+                onChange={(e) =>
+                  setNotifPrefs({ ...notifPrefs, dailyReminderTime: e.target.value })
+                }
+                className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-[#20324D]">

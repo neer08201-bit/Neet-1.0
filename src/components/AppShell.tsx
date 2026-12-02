@@ -72,6 +72,8 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
     tasks,
     sessions,
     notifPrefs,
+    notificationPermission,
+    enableBrowserPushNotifications,
     signOutWorkspace,
   } = useApp();
 
@@ -388,6 +390,19 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
                     ))}
                   </div>
                 )}
+                {notificationPermission !== 'unsupported' &&
+                  notificationPermission !== 'denied' &&
+                  (!notifPrefs.browserPushEnabled || notificationPermission !== 'granted') && (
+                    <div className="pt-2 border-t border-[#E6EEF6] dark:border-[#243752]">
+                      <button
+                        type="button"
+                        onClick={() => void enableBrowserPushNotifications()}
+                        className="w-full py-2 px-3 rounded-xl bg-[#E7F3EC] dark:bg-[#152B22] text-[#2E5C47] dark:text-[#8FD3AE] text-xs font-semibold hover:brightness-95 transition-all"
+                      >
+                        Enable device push alerts
+                      </button>
+                    </div>
+                  )}
               </div>
             )}
 

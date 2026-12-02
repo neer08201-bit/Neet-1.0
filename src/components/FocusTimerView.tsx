@@ -9,6 +9,7 @@ import {
 } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import { formatDurationClock, formatMinutesCompact, toLocalDateStr } from '../utils/calculations';
+import { dispatchBrowserNotification } from '../utils/notifications';
 import { getSubjectTheme } from '../utils/subjectTheme';
 
 interface FocusTimerViewProps {
@@ -32,7 +33,8 @@ const ACTIVITIES: TaskType[] = [
 type PomodoroPhase = 'study' | 'short-break' | 'long-break';
 
 export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
-  const { profile, chapters, sessions, logStudySession } = useApp();
+  const { profile, chapters, sessions, logStudySession, notifPrefs, notificationPermission } =
+    useApp();
 
   const [mode, setMode] = useState<TimerMode>('pomodoro');
   const [pomodoroPhase, setPomodoroPhase] = useState<PomodoroPhase>('study');
@@ -113,13 +115,47 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
     return () => window.clearInterval(interval);
   }, [isRunning, mode, pomodoroPhase]);
 
-  // Stop countdown when target reached
+  // Stop countdown when target reached and fire push notification if enabled
   useEffect(() => {
     if (!isRunning || mode === 'stopwatch' || targetPhaseSeconds <= 0) return;
     if (phaseElapsedSeconds >= targetPhaseSeconds) {
       setIsRunning(false);
+      const isBreak = mode === 'pomodoro' && pomodoroPhase !== 'study';
+      const title = isBreak ? 'Break Complete' : 'Focus Session Complete';
+      const body = isBreak
+        ? 'Your break is over. Ready to resume your NEET study block.'
+        : `${activeChapter?.name || 'Study session'} timer finished. Click Complete & Save to log your hours.`;
+
+      setSavedBanner(body);
+      if (
+        profile.notificationsEnabled &&
+        notifPrefs.browserPushEnabled &&
+        notifPrefs.focusTimerAlerts &&
+        notificationPermission === 'granted'
+      ) {
+        void dispatchBrowserNotification(
+          {
+            title,
+            body,
+            tag: `neet-timer-${mode}-${pomodoroPhase}`,
+            page: 'focus',
+          },
+          import.meta.env.BASE_URL || '/'
+        );
+      }
     }
-  }, [isRunning, mode, phaseElapsedSeconds, targetPhaseSeconds]);
+  }, [
+    isRunning,
+    mode,
+    pomodoroPhase,
+    phaseElapsedSeconds,
+    targetPhaseSeconds,
+    activeChapter?.name,
+    profile.notificationsEnabled,
+    notifPrefs.browserPushEnabled,
+    notifPrefs.focusTimerAlerts,
+    notificationPermission,
+  ]);
 
   const displaySeconds =
     mode === 'stopwatch'

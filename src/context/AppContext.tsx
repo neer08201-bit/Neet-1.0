@@ -61,12 +61,24 @@ import {
   sanitizeUserProfileForSave,
 } from '../utils/validation';
 
+import {
+  BrowserNotificationPermission,
+  buildDueNotificationPayloads,
+  dispatchBrowserNotification,
+  getBrowserNotificationPermission,
+  normalizeNotificationPreferences,
+  registerNotificationServiceWorker,
+  requestBrowserNotificationPermission,
+  shouldTriggerDailyReminderNow,
+} from '../utils/notifications';
+
 export type WorkspaceMode = 'unselected' | 'firebase' | 'local' | 'demo';
 
 const LOCAL_STORAGE_KEY = 'neet_compass_local_workspace_v1';
 const DEMO_STORAGE_KEY = 'neet_compass_demo_workspace_v1';
 const MODE_STORAGE_KEY = 'neet_compass_mode_v1';
 const NOTIF_PREFS_KEY = 'neet_compass_notif_prefs_v1';
+const LAST_PUSH_DATE_KEY = 'neet_compass_last_push_date_v1';
 const THEME_STORAGE_KEY = 'neet_compass_theme_v1';
 
 function buildCleanLocalWorkspace(): WorkspaceSnapshot {
@@ -147,6 +159,10 @@ interface AppContextValue {
   resources: ResourceItem[];
   notifPrefs: NotificationPreferences;
   setNotifPrefs: (prefs: NotificationPreferences) => void;
+  notificationPermission: BrowserNotificationPermission;
+  swReady: boolean;
+  enableBrowserPushNotifications: () => Promise<BrowserNotificationPermission>;
+  sendTestPushNotification: () => Promise<boolean>;
 
   // Auth & mode switching
   signUpWithEmail: (input: { fullName: string; email: string; password: string }) => Promise<void>;
@@ -249,22 +265,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [notifPrefs, setNotifPrefsState] = useState<NotificationPreferences>(() => {
     try {
       const raw = localStorage.getItem(NOTIF_PREFS_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) return normalizeNotificationPreferences(JSON.parse(raw));
     } catch {
       // ignore
     }
-    return {
-      dailyGoal: true,
-      revisions: true,
-      pendingTasks: true,
-      upcomingTests: true,
-      unfinishedPlans: true,
-    };
+    return normalizeNotificationPreferences(null);
   });
 
+  const [notificationPermission, setNotificationPermission] = useState<BrowserNotificationPermission>(
+    () => getBrowserNotificationPermission()
+  );
+  const [swReady, setSwReady] = useState<boolean>(false);
+
   const setNotifPrefs = useCallback((prefs: NotificationPreferences) => {
-    setNotifPrefsState(prefs);
-    localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(prefs));
+    const clean = normalizeNotificationPreferences(prefs);
+    setNotifPrefsState(clean);
+    localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(clean));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    void registerNotificationServiceWorker(baseUrl).then((reg) => {
+      if (active && reg) {
+        setSwReady(true);
+      }
+    });
+    const syncPerm = () => {
+      if (active) setNotificationPermission(getBrowserNotificationPermission());
+    };
+    window.addEventListener('focus', syncPerm);
+    document.addEventListener('visibilitychange', syncPerm);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncPerm);
+      document.removeEventListener('visibilitychange', syncPerm);
+    };
   }, []);
 
   // Track OS color scheme for 'system' theme mode
@@ -736,6 +772,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const nextTheme: ThemePreference = resolvedTheme === 'dark' ? 'light' : 'dark';
     await updateProfile({ theme: nextTheme });
   }, [resolvedTheme, updateProfile]);
+
+  const enableBrowserPushNotifications = useCallback(async () => {
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    const perm = await requestBrowserNotificationPermission(baseUrl);
+    setNotificationPermission(perm);
+    if (perm === 'granted') {
+      const reg = await registerNotificationServiceWorker(baseUrl);
+      if (reg) setSwReady(true);
+      setNotifPrefs({ ...notifPrefs, browserPushEnabled: true });
+      if (!workspace.profile.notificationsEnabled) {
+        await updateProfile({ notificationsEnabled: true });
+      }
+    }
+    return perm;
+  }, [notifPrefs, setNotifPrefs, workspace.profile.notificationsEnabled, updateProfile]);
+
+  const sendTestPushNotification = useCallback(async () => {
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    const perm = await enableBrowserPushNotifications();
+    if (perm !== 'granted') return false;
+    return dispatchBrowserNotification(
+      {
+        title: 'NEET Compass Alerts Active',
+        body: 'You will receive focus timer completion alerts and daily revision reminders.',
+        tag: 'neet-compass-test',
+        page: 'home',
+      },
+      baseUrl
+    );
+  }, [enableBrowserPushNotifications]);
+
+  // Scheduled daily study/revision push reminder check while workspace is open
+  useEffect(() => {
+    if (
+      mode === 'unselected' ||
+      loading ||
+      !workspace.profile.notificationsEnabled ||
+      !notifPrefs.browserPushEnabled ||
+      notificationPermission !== 'granted'
+    ) {
+      return;
+    }
+
+    const baseUrl = import.meta.env.BASE_URL || '/';
+    const checkAndDispatch = () => {
+      const now = new Date();
+      const todayStr = toLocalDateStr(now);
+      const lastSent = localStorage.getItem(LAST_PUSH_DATE_KEY);
+      if (
+        !shouldTriggerDailyReminderNow({
+          now,
+          todayStr,
+          targetTimeHHMM: notifPrefs.dailyReminderTime,
+          lastSentDate: lastSent,
+        })
+      ) {
+        return;
+      }
+
+      const payloads = buildDueNotificationPayloads({
+        todayStr,
+        notificationsEnabled: workspace.profile.notificationsEnabled,
+        prefs: notifPrefs,
+        dailyStudyGoalHours: workspace.profile.dailyStudyGoalHours,
+        revisions: workspace.revisions,
+        tasks: workspace.tasks,
+        sessions: workspace.sessions,
+      });
+
+      if (payloads.length === 0) return;
+      localStorage.setItem(LAST_PUSH_DATE_KEY, todayStr);
+      void dispatchBrowserNotification(payloads[0], baseUrl);
+    };
+
+    checkAndDispatch();
+    const timer = window.setInterval(checkAndDispatch, 60000);
+    return () => window.clearInterval(timer);
+  }, [
+    mode,
+    loading,
+    workspace.profile.notificationsEnabled,
+    workspace.profile.dailyStudyGoalHours,
+    workspace.revisions,
+    workspace.tasks,
+    workspace.sessions,
+    notifPrefs,
+    notificationPermission,
+  ]);
 
   const updateChapterChecklist = useCallback(
     async (chapterId: string, key: keyof ChapterChecklist, val: boolean) => {
@@ -1633,6 +1757,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resources: workspace.resources,
       notifPrefs,
       setNotifPrefs,
+      notificationPermission,
+      swReady,
+      enableBrowserPushNotifications,
+      sendTestPushNotification,
       signUpWithEmail,
       signInWithEmail,
       sendPasswordReset,
@@ -1688,6 +1816,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       workspace,
       notifPrefs,
       setNotifPrefs,
+      notificationPermission,
+      swReady,
+      enableBrowserPushNotifications,
+      sendTestPushNotification,
       signUpWithEmail,
       signInWithEmail,
       sendPasswordReset,

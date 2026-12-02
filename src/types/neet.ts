@@ -199,6 +199,9 @@ export interface NotificationPreferences {
   pendingTasks: boolean;
   upcomingTests: boolean;
   unfinishedPlans: boolean;
+  browserPushEnabled: boolean;
+  focusTimerAlerts: boolean;
+  dailyReminderTime: string; // HH:MM
 }
 
 export interface UserProfile {
