@@ -1,0 +1,455 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidClassLevel(val) {
+      return val is string && val in ['11', '12'];
+    }
+
+    function isValidSubject(val) {
+      return val is string && val in ['Physics', 'Chemistry', 'Botany', 'Zoology'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'prepStartDate', 'targetYear',
+        'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
+        'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
+        'revisionIntervals', 'theme', 'notificationsEnabled', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'prepStartDate', 'targetYear',
+        'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
+        'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
+        'revisionIntervals', 'theme', 'notificationsEnabled', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      data.prepStartDate is string && data.prepStartDate.size() == 10 &&
+      data.targetYear is int && data.targetYear >= 2024 && data.targetYear <= 2035 &&
+      data.dailyStudyGoalHours is number && data.dailyStudyGoalHours >= 0.5 && data.dailyStudyGoalHours <= 18 &&
+      data.weeklyStudyGoalHours is number && data.weeklyStudyGoalHours >= 1 && data.weeklyStudyGoalHours <= 126 &&
+      data.preferredSessionMinutes is int && data.preferredSessionMinutes >= 10 && data.preferredSessionMinutes <= 240 &&
+      data.pomodoroFocusMinutes is int && data.pomodoroFocusMinutes >= 10 && data.pomodoroFocusMinutes <= 120 &&
+      data.pomodoroShortBreakMinutes is int && data.pomodoroShortBreakMinutes >= 1 && data.pomodoroShortBreakMinutes <= 30 &&
+      data.pomodoroLongBreakMinutes is int && data.pomodoroLongBreakMinutes >= 5 && data.pomodoroLongBreakMinutes <= 60 &&
+      data.revisionIntervals is list && data.revisionIntervals.size() >= 1 && data.revisionIntervals.size() <= 10 &&
+      data.revisionIntervals[0] is int &&
+      data.theme is string && data.theme in ['light', 'dark'] &&
+      data.notificationsEnabled is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidChapterRecord(data, userId, chapterId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'classLevel', 'subject', 'name', 'order',
+        'estimatedHours', 'difficulty', 'status', 'studyMinutes', 'questionsSolved',
+        'lastStudiedDate', 'nextRevisionDate', 'topics', 'checklist', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'classLevel', 'subject', 'name', 'order',
+        'estimatedHours', 'difficulty', 'status', 'studyMinutes', 'questionsSolved',
+        'lastStudiedDate', 'nextRevisionDate', 'topics', 'checklist', 'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id == chapterId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+      data.order is int && data.order >= 0 && data.order <= 500 &&
+      data.estimatedHours is number && data.estimatedHours >= 0 && data.estimatedHours <= 500 &&
+      data.difficulty is string && data.difficulty in ['Easy', 'Moderate', 'Hard'] &&
+      data.status is string && data.status in ['Not Started', 'In Progress', 'Completed'] &&
+      data.studyMinutes is number && data.studyMinutes >= 0 && data.studyMinutes <= 200000 &&
+      data.questionsSolved is int && data.questionsSolved >= 0 && data.questionsSolved <= 200000 &&
+      data.lastStudiedDate is string && data.lastStudiedDate.size() <= 20 &&
+      data.nextRevisionDate is string && data.nextRevisionDate.size() <= 20 &&
+      data.topics is list && data.topics.size() <= 80 &&
+      (data.topics.size() == 0 || data.topics[0] is map) &&
+      data.checklist is map && data.checklist.size() <= 25 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudyTask(data, userId, taskId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'date', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicName', 'taskType', 'estimatedMinutes', 'actualMinutes', 'priority',
+        'deadline', 'completed', 'isBacklog', 'originalDate', 'notes', 'questionsSolved',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'date', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicName', 'taskType', 'estimatedMinutes', 'actualMinutes', 'priority',
+        'deadline', 'completed', 'isBacklog', 'originalDate', 'notes', 'questionsSolved',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id == taskId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      data.date is string && data.date.size() == 10 &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.chapterId is string && isValidId(data.chapterId) &&
+      data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+      data.topicName is string && data.topicName.size() <= 200 &&
+      data.taskType is string && data.taskType.size() >= 1 && data.taskType.size() <= 60 &&
+      data.estimatedMinutes is int && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 720 &&
+      data.actualMinutes is int && data.actualMinutes >= 0 && data.actualMinutes <= 1440 &&
+      data.priority is string && data.priority in ['High', 'Medium', 'Low'] &&
+      data.deadline is string && data.deadline.size() <= 20 &&
+      data.completed is bool &&
+      data.isBacklog is bool &&
+      data.originalDate is string && data.originalDate.size() <= 20 &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      data.questionsSolved is int && data.questionsSolved >= 0 && data.questionsSolved <= 5000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudySession(data, userId, sessionId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'date', 'startTime', 'endTime', 'durationSeconds',
+        'classLevel', 'subject', 'chapterId', 'chapterName', 'topicName',
+        'activity', 'mode', 'notes', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'date', 'startTime', 'endTime', 'durationSeconds',
+        'classLevel', 'subject', 'chapterId', 'chapterName', 'topicName',
+        'activity', 'mode', 'notes', 'createdAt'
+      ]) &&
+      data.id is string && data.id == sessionId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      data.date is string && data.date.size() == 10 &&
+      data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 40 &&
+      data.endTime is string && data.endTime.size() >= 1 && data.endTime.size() <= 40 &&
+      data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 86400 &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.chapterId is string && isValidId(data.chapterId) &&
+      data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+      data.topicName is string && data.topicName.size() <= 200 &&
+      data.activity is string && data.activity.size() >= 1 && data.activity.size() <= 80 &&
+      data.mode is string && data.mode in ['stopwatch', 'countdown', 'pomodoro'] &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidRevisionItem(data, userId, revisionId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicName', 'scheduledDate', 'intervalDay', 'status', 'completedDate',
+        'recallRating', 'notes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicName', 'scheduledDate', 'intervalDay', 'status', 'completedDate',
+        'recallRating', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id == revisionId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.chapterId is string && isValidId(data.chapterId) &&
+      data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+      data.topicName is string && data.topicName.size() <= 200 &&
+      data.scheduledDate is string && data.scheduledDate.size() == 10 &&
+      data.intervalDay is int && data.intervalDay >= 1 && data.intervalDay <= 365 &&
+      data.status is string && data.status in ['pending', 'completed'] &&
+      data.completedDate is string && data.completedDate.size() <= 20 &&
+      data.recallRating is int && data.recallRating >= 0 && data.recallRating <= 5 &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTestRecord(data, userId, testId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'testCategory', 'testName', 'date', 'classLevel', 'subject',
+        'chapterId', 'chapterName', 'physicsMarks', 'chemistryMarks', 'biologyMarks',
+        'marksObtained', 'maxMarks', 'correctAnswers', 'incorrectAnswers',
+        'unattempted', 'timeTakenMinutes', 'notes', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'testCategory', 'testName', 'date', 'classLevel', 'subject',
+        'chapterId', 'chapterName', 'physicsMarks', 'chemistryMarks', 'biologyMarks',
+        'marksObtained', 'maxMarks', 'correctAnswers', 'incorrectAnswers',
+        'unattempted', 'timeTakenMinutes', 'notes', 'createdAt'
+      ]) &&
+      data.id is string && data.id == testId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      data.testCategory is string && data.testCategory in ['chapter', 'mock'] &&
+      data.testName is string && data.testName.size() >= 1 && data.testName.size() <= 200 &&
+      data.date is string && data.date.size() == 10 &&
+      data.classLevel is string && data.classLevel.size() <= 10 &&
+      data.subject is string && data.subject.size() <= 30 &&
+      data.chapterId is string && data.chapterId.size() <= 128 &&
+      data.chapterName is string && data.chapterName.size() <= 200 &&
+      data.physicsMarks is number && data.physicsMarks >= -180 && data.physicsMarks <= 720 &&
+      data.chemistryMarks is number && data.chemistryMarks >= -180 && data.chemistryMarks <= 720 &&
+      data.biologyMarks is number && data.biologyMarks >= -360 && data.biologyMarks <= 720 &&
+      data.marksObtained is number && data.marksObtained >= -360 && data.marksObtained <= 1000 &&
+      data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+      data.correctAnswers is int && data.correctAnswers >= 0 && data.correctAnswers <= 500 &&
+      data.incorrectAnswers is int && data.incorrectAnswers >= 0 && data.incorrectAnswers <= 500 &&
+      data.unattempted is int && data.unattempted >= 0 && data.unattempted <= 500 &&
+      data.timeTakenMinutes is int && data.timeTakenMinutes >= 0 && data.timeTakenMinutes <= 600 &&
+      data.notes is string && data.notes.size() <= 1000 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidMistakeEntry(data, userId, mistakeId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicOrQuestion', 'category', 'explanation', 'correctConcept',
+        'dateRecorded', 'status', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'topicOrQuestion', 'category', 'explanation', 'correctConcept',
+        'dateRecorded', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id == mistakeId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.chapterId is string && isValidId(data.chapterId) &&
+      data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+      data.topicOrQuestion is string && data.topicOrQuestion.size() >= 1 && data.topicOrQuestion.size() <= 500 &&
+      data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+      data.explanation is string && data.explanation.size() <= 2000 &&
+      data.correctConcept is string && data.correctConcept.size() <= 2000 &&
+      data.dateRecorded is string && data.dateRecorded.size() == 10 &&
+      data.status is string && data.status in ['Needs Revision', 'Reattempted', 'Resolved'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidResourceItem(data, userId, resourceId) {
+      return data.keys().hasAll([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'type', 'title', 'content', 'url', 'fileName', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'userId', 'classLevel', 'subject', 'chapterId', 'chapterName',
+        'type', 'title', 'content', 'url', 'fileName', 'createdAt', 'updatedAt'
+      ]) &&
+      data.id is string && data.id == resourceId && isValidId(data.id) &&
+      data.userId is string && data.userId == userId &&
+      isValidClassLevel(data.classLevel) &&
+      isValidSubject(data.subject) &&
+      data.chapterId is string && isValidId(data.chapterId) &&
+      data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+      data.type is string && data.type in ['note', 'formula', 'link', 'pdf'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+      data.content is string && data.content.size() <= 10000 &&
+      data.url is string && data.url.size() <= 1000 &&
+      data.fileName is string && data.fileName.size() <= 255 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules (Private Per-Student Isolation) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'prepStartDate', 'targetYear',
+          'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
+          'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
+          'revisionIntervals', 'theme', 'notificationsEnabled', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /chapters/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(chapterId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) &&
+          isValidChapterRecord(incoming(), userId, chapterId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) &&
+          isValidChapterRecord(incoming(), userId, chapterId) &&
+          userExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: Edit chapter details or syllabus topics
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'order', 'estimatedHours', 'difficulty', 'topics', 'updatedAt'
+            ]) ||
+            // Action: Update study checklist, status, hours, questions, or revision dates
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'studyMinutes', 'questionsSolved', 'lastStudiedDate',
+              'nextRevisionDate', 'topics', 'checklist', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) &&
+          isValidStudyTask(incoming(), userId, taskId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) &&
+          isValidStudyTask(incoming(), userId, taskId) &&
+          userExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: Complete or update logged progress on task
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'completed', 'actualMinutes', 'questionsSolved', 'notes', 'isBacklog', 'updatedAt'
+            ]) ||
+            // Action: Reschedule or edit task metadata / move to backlog
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'topicName', 'taskType', 'estimatedMinutes', 'priority',
+              'deadline', 'isBacklog', 'originalDate', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId) && isVerified() && isOwner(userId) &&
+          isValidStudySession(incoming(), userId, sessionId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /revisions/{revisionId} {
+        allow get: if isValidId(userId) && isValidId(revisionId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) &&
+          isValidRevisionItem(incoming(), userId, revisionId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) &&
+          isValidRevisionItem(incoming(), userId, revisionId) &&
+          userExists(userId) &&
+          existing().status == 'pending' &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: Complete revision and log recall rating
+            (incoming().status == 'completed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'completedDate', 'recallRating', 'notes', 'updatedAt'
+              ])) ||
+            // Action: Reschedule pending revision
+            (incoming().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'scheduledDate', 'notes', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /tests/{testId} {
+        allow get: if isValidId(userId) && isValidId(testId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(testId) && isVerified() && isOwner(userId) &&
+          isValidTestRecord(incoming(), userId, testId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(testId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /mistakes/{mistakeId} {
+        allow get: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) &&
+          isValidMistakeEntry(incoming(), userId, mistakeId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) &&
+          isValidMistakeEntry(incoming(), userId, mistakeId) &&
+          userExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action: Update reattempt status
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            // Action: Edit mistake explanation or concept
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'topicOrQuestion', 'category', 'explanation', 'correctConcept', 'status', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+
+      match /resources/{resourceId} {
+        allow get: if isValidId(userId) && isValidId(resourceId) && isOwner(userId) && userExists(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) &&
+          isValidResourceItem(incoming(), userId, resourceId) &&
+          userExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) &&
+          isValidResourceItem(incoming(), userId, resourceId) &&
+          userExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'url', 'fileName', 'type', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) && userExists(userId);
+      }
+    }
+  }
+}

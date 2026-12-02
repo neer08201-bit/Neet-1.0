@@ -1,0 +1,6 @@
+{
+  "name": "NEET Compass",
+  "description": "Complete NEET-UG preparation workspace for Class 11 and Class 12 aspirants with syllabus tracking, daily planner, focus timer, spaced revision, mock test analytics, and mistake notebook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
