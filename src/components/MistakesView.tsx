@@ -9,6 +9,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { toLocalDateStr } from '../utils/calculations';
 import { validateMistakeInput } from '../utils/validation';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 const CATEGORIES: MistakeCategory[] = [
@@ -95,9 +96,9 @@ export function MistakesView() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Add Mistake Form */}
-      <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
         <div>
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
             Log a Mistake
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -210,7 +211,7 @@ export function MistakesView() {
 
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-sm font-medium"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-sm font-medium"
           >
             <Plus className="w-4 h-4" />
             Save to Mistake Notebook
@@ -219,9 +220,9 @@ export function MistakesView() {
       </section>
 
       {/* Mistake List & Filters */}
-      <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Mistake Notebook ({filteredMistakes.length})
           </h3>
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -278,55 +279,59 @@ export function MistakesView() {
             No mistakes match your filter.
           </p>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {filteredMistakes.map((m) => (
-              <div key={m.id} className="py-4 space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {m.topicOrQuestion}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Class {m.classLevel} · {m.subject} · {m.chapterName} · {m.category} · {m.dateRecorded}
-                    </p>
+          <div className="divide-y divide-slate-100 dark:divide-[#20324D]">
+            {filteredMistakes.map((m) => {
+              const st = getSubjectTheme(m.subject);
+              return (
+                <div key={m.id} className="py-4 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#253247] dark:text-slate-100 flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
+                        <span>{m.topicOrQuestion}</span>
+                      </p>
+                      <p className="text-xs text-[#788397] dark:text-slate-400">
+                        Class {m.classLevel} · <span className={st.accentText}>{m.subject}</span> · {m.chapterName} · {m.category} · {m.dateRecorded}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        value={m.status}
+                        onChange={(e) => updateMistakeStatus(m.id, e.target.value as MistakeStatus)}
+                        aria-label={`Status for ${m.topicOrQuestion}`}
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-medium"
+                      >
+                        {STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => deleteMistake(m.id)}
+                        aria-label={`Delete mistake ${m.topicOrQuestion}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <select
-                      value={m.status}
-                      onChange={(e) => updateMistakeStatus(m.id, e.target.value as MistakeStatus)}
-                      aria-label={`Status for ${m.topicOrQuestion}`}
-                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium"
-                    >
-                      {STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => deleteMistake(m.id)}
-                      aria-label={`Delete mistake ${m.topicOrQuestion}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {m.explanation && (
+                    <p className="text-xs text-[#788397] dark:text-slate-400">
+                      <span className="font-semibold text-[#253247] dark:text-slate-300">Error: </span>
+                      {m.explanation}
+                    </p>
+                  )}
+                  {m.correctConcept && (
+                    <p className="text-xs text-[#2E5C47] dark:text-[#7CC09D] bg-[#E7F3EC] dark:bg-[#13261E] px-3 py-2 rounded-xl">
+                      <span className="font-semibold">Fix: </span>
+                      {m.correctConcept}
+                    </p>
+                  )}
                 </div>
-                {m.explanation && (
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    <span className="font-semibold text-slate-700 dark:text-slate-300">Error: </span>
-                    {m.explanation}
-                  </p>
-                )}
-                {m.correctConcept && (
-                  <p className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2 rounded-xl">
-                    <span className="font-semibold">Fix: </span>
-                    {m.correctConcept}
-                  </p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

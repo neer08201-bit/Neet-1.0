@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { WelcomeScreen } from './components/WelcomeScreen';
+import { ProfileSetupView } from './components/ProfileSetupView';
+import { ProfileView } from './components/ProfileView';
+import { HelpSupportView, PrivacyView } from './components/PrivacyHelpView';
 import { AppShell } from './components/AppShell';
 import { HomeDashboard } from './components/HomeDashboard';
 import { SyllabusView } from './components/SyllabusView';
@@ -17,18 +20,19 @@ import { SettingsView } from './components/SettingsView';
 import { ChapterRecord, ClassLevel, NavPage } from './types/neet';
 
 function WorkspaceRouter() {
-  const { mode, loading } = useApp();
+  const { mode, loading, needsProfileSetup } = useApp();
   const [activePage, setActivePage] = useState<NavPage>('home');
+  const [editingProfile, setEditingProfile] = useState(false);
   const [syllabusClass, setSyllabusClass] = useState<ClassLevel>('11');
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [focusChapter, setFocusChapter] = useState<ChapterRecord | null>(null);
 
   if (loading && mode === 'firebase') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] dark:bg-[#0B1526]">
         <div className="text-center space-y-2">
-          <div className="w-8 h-8 border-2 border-[#0F2744] dark:border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <div className="w-8 h-8 border-2 border-[#23395B] dark:border-[#7CC09D] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-[#788397] dark:text-[#93A4BC]">
             Syncing your NEET Compass workspace...
           </p>
         </div>
@@ -40,18 +44,44 @@ function WorkspaceRouter() {
     return <WelcomeScreen />;
   }
 
+  if (needsProfileSetup) {
+    return (
+      <ProfileSetupView
+        mode="onboarding"
+        onComplete={() => {
+          setEditingProfile(false);
+          setActivePage('home');
+        }}
+      />
+    );
+  }
+
+  const handleNavigate = (page: NavPage, sectionId?: string) => {
+    setEditingProfile(false);
+    if (page !== 'syllabus') setSelectedChapterId(null);
+    setActivePage(page);
+    if (sectionId) {
+      window.setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
+
   const handleOpenClassSyllabus = (level: ClassLevel) => {
+    setEditingProfile(false);
     setSyllabusClass(level);
     setSelectedChapterId(null);
     setActivePage('syllabus');
   };
 
   const handleOpenChapter = (chapterId: string) => {
+    setEditingProfile(false);
     setSelectedChapterId(chapterId);
     setActivePage('syllabus');
   };
 
   const handleStartFocusForChapter = (chapter: ChapterRecord) => {
+    setEditingProfile(false);
     setFocusChapter(chapter);
     setActivePage('focus');
   };
@@ -59,14 +89,15 @@ function WorkspaceRouter() {
   return (
     <AppShell
       activePage={activePage}
-      onNavigate={(page) => {
-        if (page !== 'syllabus') setSelectedChapterId(null);
-        setActivePage(page);
+      onNavigate={handleNavigate}
+      onEditProfile={() => {
+        setActivePage('profile');
+        setEditingProfile(true);
       }}
     >
       {activePage === 'home' && (
         <HomeDashboard
-          onNavigate={setActivePage}
+          onNavigate={handleNavigate}
           onOpenClassSyllabus={handleOpenClassSyllabus}
         />
       )}
@@ -81,14 +112,33 @@ function WorkspaceRouter() {
       {activePage === 'my-day' && <MyDayView />}
       {activePage === 'focus' && <FocusTimerView preselectedChapter={focusChapter} />}
       {activePage === 'progress' && (
-        <ProgressView onNavigate={setActivePage} onOpenChapter={handleOpenChapter} />
+        <ProgressView onNavigate={handleNavigate} onOpenChapter={handleOpenChapter} />
       )}
       {activePage === 'planner' && <PlannerView />}
       {activePage === 'tests' && <TestsView />}
       {activePage === 'mistakes' && <MistakesView />}
       {activePage === 'revision' && <RevisionView />}
       {activePage === 'resources' && <ResourcesView />}
-      {activePage === 'settings' && <SettingsView />}
+      {activePage === 'settings' && (
+        <SettingsView
+          onEditProfile={() => {
+            setActivePage('profile');
+            setEditingProfile(true);
+          }}
+        />
+      )}
+      {activePage === 'profile' &&
+        (editingProfile ? (
+          <ProfileSetupView
+            mode="edit"
+            onComplete={() => setEditingProfile(false)}
+            onCancel={() => setEditingProfile(false)}
+          />
+        ) : (
+          <ProfileView onEditProfile={() => setEditingProfile(true)} />
+        ))}
+      {activePage === 'privacy' && <PrivacyView onNavigate={handleNavigate} />}
+      {activePage === 'help' && <HelpSupportView onNavigate={handleNavigate} />}
     </AppShell>
   );
 }

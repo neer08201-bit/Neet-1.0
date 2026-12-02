@@ -1,14 +1,18 @@
 import {
   MistakeEntry,
+  PrepClassCategory,
   ResourceItem,
   RevisionItem,
   StudySession,
   StudyTask,
   TestRecord,
+  ThemePreference,
   UserProfile,
 } from '../types/neet';
 
 export const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_REGEX = /^[+\d\s()-]{7,20}$/;
 
 export function isValidId(id: string): boolean {
   return typeof id === 'string' && id.length >= 1 && id.length <= 128 && ID_REGEX.test(id);
@@ -28,12 +32,165 @@ export function clampNumber(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+export function isValidEmail(email: string): boolean {
+  const trimmed = (email ?? '').trim();
+  return trimmed.length >= 3 && trimmed.length <= 200 && EMAIL_REGEX.test(trimmed);
+}
+
+export function isSafeHttpUrl(url: string): boolean {
+  const trimmed = (url ?? '').trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function isSafePhotoUrl(url: string): boolean {
+  const trimmed = (url ?? '').trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('data:image/')) {
+    return trimmed.length <= 2000;
+  }
+  return isSafeHttpUrl(trimmed);
+}
+
+export function validateSignUpInput(input: {
+  fullName: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+}): string | null {
+  if (input.fullName.trim().length < 2) {
+    return 'Please enter your full name (at least 2 characters).';
+  }
+  if (!isValidEmail(input.email)) {
+    return 'Please enter a valid email address.';
+  }
+  if (input.password.length < 6) {
+    return 'Password must be at least 6 characters long.';
+  }
+  if (!/[A-Za-z]/.test(input.password) || !/\d/.test(input.password)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  if (input.password !== input.confirmPassword) {
+    return 'Passwords do not match. Please re-enter the same password.';
+  }
+  return null;
+}
+
+export function validateSignInInput(input: {
+  email: string;
+  password: string;
+}): string | null {
+  if (!isValidEmail(input.email)) {
+    return 'Please enter a valid email address.';
+  }
+  if (!input.password) {
+    return 'Please enter your password.';
+  }
+  return null;
+}
+
+export function validateStudentProfileInput(input: {
+  fullName: string;
+  displayName: string;
+  email: string;
+  age: string;
+  phone: string;
+  prepClass: PrepClassCategory;
+  targetYear: number;
+  prepStartDate: string;
+  dailyStudyGoalHours: number;
+  weeklyStudyGoalHours: number;
+  preferredSessionMinutes: number;
+  dailyAvailableHours: string;
+}): string | null {
+  if (input.fullName.trim().length < 2) {
+    return 'Full name is required (at least 2 characters).';
+  }
+  if (input.displayName.trim().length < 1) {
+    return 'Display name is required.';
+  }
+  if (!isValidEmail(input.email)) {
+    return 'Please enter a valid email address.';
+  }
+  if (input.age.trim()) {
+    const parsedAge = Number(input.age);
+    if (!Number.isFinite(parsedAge) || parsedAge < 12 || parsedAge > 40) {
+      return 'Age must be between 12 and 40 (or leave blank).';
+    }
+  }
+  if (input.phone.trim() && !PHONE_REGEX.test(input.phone.trim())) {
+    return 'Please enter a valid phone number (or leave blank).';
+  }
+  if (!['Class 11', 'Class 12', 'Dropper'].includes(input.prepClass)) {
+    return 'Please select your current preparation class.';
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.prepStartDate)) {
+    return 'Please enter a valid preparation start date.';
+  }
+  if (!Number.isFinite(input.targetYear) || input.targetYear < 2025 || input.targetYear > 2035) {
+    return 'Target NEET year must be between 2025 and 2035.';
+  }
+  if (!Number.isFinite(input.dailyStudyGoalHours) || input.dailyStudyGoalHours < 0.5 || input.dailyStudyGoalHours > 18) {
+    return 'Daily study target must be between 0.5 and 18 hours.';
+  }
+  if (!Number.isFinite(input.weeklyStudyGoalHours) || input.weeklyStudyGoalHours < 1 || input.weeklyStudyGoalHours > 126) {
+    return 'Weekly study target must be between 1 and 126 hours.';
+  }
+  if (!Number.isFinite(input.preferredSessionMinutes) || input.preferredSessionMinutes < 10 || input.preferredSessionMinutes > 240) {
+    return 'Preferred session duration must be between 10 and 240 minutes.';
+  }
+  if (input.dailyAvailableHours.trim()) {
+    const avail = Number(input.dailyAvailableHours);
+    if (!Number.isFinite(avail) || avail < 0.5 || avail > 20) {
+      return 'Daily available study time must be between 0.5 and 20 hours.';
+    }
+  }
+  return null;
+}
+
+export function normalizeThemePreference(val: unknown): ThemePreference {
+  if (val === 'dark' || val === 'light' || val === 'system') return val;
+  return 'light';
+}
+
 export function sanitizeUserProfileForSave(profile: UserProfile): UserProfile {
+  const fullName = sanitizeText(profile.fullName || profile.displayName, 120) || 'NEET Aspirant';
+  const displayName = sanitizeText(profile.displayName || fullName, 100) || fullName.slice(0, 100);
+  const prepClass: PrepClassCategory =
+    profile.prepClass === 'Class 12' || profile.prepClass === 'Dropper'
+      ? profile.prepClass
+      : 'Class 11';
+
+  const parsedAge =
+    profile.age !== null && profile.age !== undefined && Number.isFinite(Number(profile.age))
+      ? clampInt(Number(profile.age), 12, 40)
+      : null;
+  const parsedAvail =
+    profile.dailyAvailableHours !== null &&
+    profile.dailyAvailableHours !== undefined &&
+    Number.isFinite(Number(profile.dailyAvailableHours))
+      ? clampNumber(Number(profile.dailyAvailableHours), 0.5, 20)
+      : null;
+
+  const cleanPhoto = isSafePhotoUrl(profile.photoURL || '')
+    ? sanitizeText(profile.photoURL || '', 2000)
+    : '';
+
   return {
     ...profile,
     uid: sanitizeText(profile.uid, 128),
-    displayName: sanitizeText(profile.displayName, 100) || 'NEET Aspirant',
+    fullName,
+    displayName,
     email: sanitizeText(profile.email, 200),
+    photoURL: cleanPhoto,
+    age: parsedAge,
+    phone: sanitizeText(profile.phone || '', 25),
+    prepClass,
     prepStartDate: /^\d{4}-\d{2}-\d{2}$/.test(profile.prepStartDate)
       ? profile.prepStartDate
       : new Date().toISOString().slice(0, 10),
@@ -41,14 +198,16 @@ export function sanitizeUserProfileForSave(profile: UserProfile): UserProfile {
     dailyStudyGoalHours: clampNumber(profile.dailyStudyGoalHours, 0.5, 18),
     weeklyStudyGoalHours: clampNumber(profile.weeklyStudyGoalHours, 1, 126),
     preferredSessionMinutes: clampInt(profile.preferredSessionMinutes, 10, 240),
+    dailyAvailableHours: parsedAvail,
     pomodoroFocusMinutes: clampInt(profile.pomodoroFocusMinutes, 10, 120),
     pomodoroShortBreakMinutes: clampInt(profile.pomodoroShortBreakMinutes, 1, 30),
     pomodoroLongBreakMinutes: clampInt(profile.pomodoroLongBreakMinutes, 5, 60),
     revisionIntervals: (profile.revisionIntervals?.length ? profile.revisionIntervals : [1, 3, 7, 14, 30])
       .slice(0, 10)
       .map((d) => clampInt(d, 1, 365)),
-    theme: profile.theme === 'dark' ? 'dark' : 'light',
+    theme: normalizeThemePreference(profile.theme),
     notificationsEnabled: Boolean(profile.notificationsEnabled),
+    profileCompleted: Boolean(profile.profileCompleted),
   };
 }
 
@@ -116,7 +275,13 @@ export function validateResourceInput(input: {
 }): string | null {
   if (!input.chapterId) return 'Please select a chapter.';
   if (!input.title.trim()) return 'Resource title is required.';
-  if (input.type === 'link' && !input.url.trim()) return 'Please provide a lecture or resource URL.';
+  if (input.type === 'link') {
+    if (!input.url.trim()) return 'Please provide a lecture or resource URL.';
+    if (!isSafeHttpUrl(input.url)) return 'URL must start with https:// or http://';
+  }
+  if (input.url.trim() && !isSafeHttpUrl(input.url)) {
+    return 'URL must start with https:// or http://';
+  }
   if ((input.type === 'note' || input.type === 'formula') && !input.content.trim()) {
     return 'Please add content or formula details.';
   }
@@ -194,12 +359,13 @@ export function sanitizeMistakeForSave(mistake: MistakeEntry): MistakeEntry {
 }
 
 export function sanitizeResourceForSave(res: ResourceItem): ResourceItem {
+  const safeUrl = res.url && isSafeHttpUrl(res.url) ? sanitizeText(res.url, 1000) : '';
   return {
     ...res,
     chapterName: sanitizeText(res.chapterName, 200),
     title: sanitizeText(res.title, 200),
     content: sanitizeText(res.content, 10000),
-    url: sanitizeText(res.url, 1000),
+    url: safeUrl,
     fileName: sanitizeText(res.fileName, 255),
   };
 }

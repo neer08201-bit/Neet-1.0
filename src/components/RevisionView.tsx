@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Plus, RotateCcw, Trash2 } from 'lucide-react
 import { ClassLevel, RevisionItem, SubjectName } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import { addDays, toLocalDateStr } from '../utils/calculations';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
@@ -110,9 +111,9 @@ export function RevisionView() {
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Schedule Spaced Revisions Form */}
-        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+        <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
               Schedule Spaced Revisions
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -191,7 +192,7 @@ export function RevisionView() {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-sm font-medium"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-sm font-medium"
             >
               <Plus className="w-4 h-4" />
               Create Revision Cycle
@@ -199,7 +200,7 @@ export function RevisionView() {
           </form>
 
           {weakChapters.length > 0 && (
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="pt-4 border-t border-slate-100 dark:border-[#20324D] space-y-2">
               <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4" />
                 Topics Needing Extra Attention
@@ -208,12 +209,12 @@ export function RevisionView() {
                 {weakChapters.slice(0, 4).map((w) => (
                   <div
                     key={w.id}
-                    className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs"
+                    className="p-2.5 rounded-xl bg-[#FDF1EA] dark:bg-[#2D1E16] border border-[#F3D8C8] dark:border-[#553829] text-xs"
                   >
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="font-semibold text-[#253247] dark:text-slate-100">
                       {w.chapterName} ({w.subject})
                     </p>
-                    <p className="text-slate-600 dark:text-slate-400">{w.reason}</p>
+                    <p className="text-[#788397] dark:text-slate-400">{w.reason}</p>
                   </div>
                 ))}
               </div>
@@ -222,8 +223,8 @@ export function RevisionView() {
         </section>
 
         {/* Revision Queue List */}
-        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-x-auto">
+        <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl overflow-x-auto">
             {([
               { id: 'today', label: `Today (${dueToday.length})` },
               { id: 'overdue', label: `Overdue (${overdue.length})` },
@@ -253,42 +254,54 @@ export function RevisionView() {
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {activeList.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                      {rev.chapterName}
-                      {rev.topicName ? ` — ${rev.topicName}` : ''}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      Class {rev.classLevel} · {rev.subject} · Day {rev.intervalDay} ·{' '}
-                      {rev.status === 'completed'
-                        ? `Completed ${rev.completedDate} · Recall ${rev.recallRating}/5`
-                        : `Scheduled ${rev.scheduledDate}`}
-                    </p>
-                    {rev.notes && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">{rev.notes}</p>
-                    )}
-                  </div>
+            <div className="space-y-2.5">
+              {activeList.map((rev) => {
+                const st = getSubjectTheme(rev.subject);
+                const isOverdue = rev.status === 'pending' && rev.scheduledDate < todayStr;
+                return (
+                  <div
+                    key={rev.id}
+                    className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      rev.status === 'completed'
+                        ? 'bg-[#E7F3EC]/60 dark:bg-[#13261E]/70 border-[#C9E4D5] dark:border-[#244A39]'
+                        : isOverdue
+                          ? 'bg-[#FDF1EA]/70 dark:bg-[#2D1E16]/70 border-[#F3D8C8] dark:border-[#553829]'
+                          : 'bg-[#EEF4FA]/50 dark:bg-[#152437]/70 border-[#CFE0F2]/80 dark:border-[#264160]'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-medium text-[#253247] dark:text-slate-100 flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
+                        <span className="truncate">
+                          {rev.chapterName}
+                          {rev.topicName ? ` — ${rev.topicName}` : ''}
+                        </span>
+                      </p>
+                      <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                        Class {rev.classLevel} · <span className={st.accentText}>{rev.subject}</span> · Day {rev.intervalDay} ·{' '}
+                        {rev.status === 'completed'
+                          ? `Completed ${rev.completedDate} · Recall ${rev.recallRating}/5`
+                          : `Scheduled ${rev.scheduledDate}`}
+                      </p>
+                      {rev.notes && (
+                        <p className="text-xs text-[#253247] dark:text-slate-300">{rev.notes}</p>
+                      )}
+                    </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {rev.status === 'pending' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCompletingRev(rev);
-                            setRecallRating(4);
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Complete
-                        </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {rev.status === 'pending' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCompletingRev(rev);
+                              setRecallRating(4);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#548B70] text-white text-xs font-medium"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Complete
+                          </button>
                         <button
                           type="button"
                           onClick={() => rescheduleRevision(rev.id, addDays(todayStr, 1))}
@@ -307,8 +320,9 @@ export function RevisionView() {
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
-              ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

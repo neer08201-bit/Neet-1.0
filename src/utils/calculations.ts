@@ -627,3 +627,18 @@ export function generateSmartRecommendations(params: {
 
   return recs.slice(0, 6);
 }
+
+export function getRecentMonthBuckets(
+  referenceDate: Date = new Date(),
+  count = 3
+): Array<{ prefix: string; label: string }> {
+  const result: Array<{ prefix: string; label: string }> = [];
+  for (let mAgo = count - 1; mAgo >= 0; mAgo--) {
+    const dt = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - mAgo, 1);
+    const prefix = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const label = dt.toLocaleDateString('en-US', { month: 'short' });
+    result.push({ prefix, label });
+  }
+  return result;
+}
+

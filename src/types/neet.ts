@@ -4,6 +4,8 @@ export type ChapterDifficulty = 'Easy' | 'Moderate' | 'Hard';
 export type ChapterStatus = 'Not Started' | 'In Progress' | 'Completed';
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 export type TimerMode = 'stopwatch' | 'countdown' | 'pomodoro';
+export type PrepClassCategory = 'Class 11' | 'Class 12' | 'Dropper';
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 export type TaskType =
   | 'Watch lecture'
@@ -201,19 +203,26 @@ export interface NotificationPreferences {
 
 export interface UserProfile {
   uid: string;
+  fullName: string;
   displayName: string;
   email: string;
+  photoURL: string;
+  age: number | null;
+  phone: string;
+  prepClass: PrepClassCategory;
   prepStartDate: string; // YYYY-MM-DD
   targetYear: number;
   dailyStudyGoalHours: number;
   weeklyStudyGoalHours: number;
   preferredSessionMinutes: number;
+  dailyAvailableHours: number | null;
   pomodoroFocusMinutes: number;
   pomodoroShortBreakMinutes: number;
   pomodoroLongBreakMinutes: number;
   revisionIntervals: number[];
-  theme: 'light' | 'dark';
+  theme: ThemePreference;
   notificationsEnabled: boolean;
+  profileCompleted: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -262,4 +271,7 @@ export type NavPage =
   | 'mistakes'
   | 'revision'
   | 'resources'
-  | 'settings';
+  | 'settings'
+  | 'profile'
+  | 'privacy'
+  | 'help';

@@ -30,6 +30,7 @@ import {
 } from '../utils/calculations';
 import { validateTestInput } from '../utils/validation';
 import { ProgressRing } from './Charts';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 interface ChapterDetailViewProps {
   chapter: ChapterRecord;
@@ -100,6 +101,17 @@ export function ChapterDetailView({
   const [testError, setTestError] = useState<string | null>(null);
   const [revSuccess, setRevSuccess] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    setMetaName(chapter.name);
+    setMetaHours(String(chapter.estimatedHours));
+    setMetaDiff(chapter.difficulty);
+    setTestName(`${chapter.name} Unit Test`);
+    setEditingMeta(false);
+    setEditingTopicId(null);
+    setShowTestForm(false);
+  }, [chapter.id, chapter.name, chapter.estimatedHours, chapter.difficulty]);
+
+  const subjectTheme = getSubjectTheme(chapter.subject);
   const completion = calculateChapterCompletion(chapter);
   const sub = calculateChecklistSubscores(chapter);
   const readiness = calculateChapterReadiness(chapter, tests);
@@ -220,7 +232,7 @@ export function ChapterDetailView({
       </div>
 
       {/* Chapter Header & Status Card */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-5">
         {editingMeta ? (
           <form onSubmit={handleSaveMeta} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -286,13 +298,17 @@ export function ChapterDetailView({
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Class {chapter.classLevel} · {chapter.subject} · {chapter.difficulty}
-              </p>
-              <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100">
+              <div className="flex items-center gap-2 text-xs">
+                <span className={`w-2 h-2 rounded-full ${subjectTheme.dot}`} aria-hidden="true" />
+                <span className={`font-semibold ${subjectTheme.accentText}`}>
+                  Class {chapter.classLevel} · {chapter.subject}
+                </span>
+                <span className="text-[#788397] dark:text-slate-400">· {chapter.difficulty}</span>
+              </div>
+              <h2 className="font-display text-2xl font-bold text-[#253247] dark:text-slate-100">
                 {chapter.name}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
                 Last studied: {chapter.lastStudiedDate || 'Not yet'} · Next revision:{' '}
                 {chapter.nextRevisionDate || 'Unscheduled'}
               </p>
@@ -364,21 +380,21 @@ export function ChapterDetailView({
       </section>
 
       {/* Chapter Readiness Score (25% Theory, 25% Practice, 20% Revision, 30% Test) */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
-            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
               Chapter Readiness Score
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">
               Internal preparation indicator (25% Theory · 25% Practice · 20% Revision · 30% Tests). Not an official NEET score prediction.
             </p>
           </div>
           <div className="text-right shrink-0">
-            <span className="text-3xl font-mono font-bold tabular-nums text-[#0F2744] dark:text-emerald-400">
+            <span className="text-3xl font-mono font-bold tabular-nums text-[#23395B] dark:text-[#7CC09D]">
               {readiness.total}
             </span>
-            <span className="text-sm font-mono text-slate-500 dark:text-slate-400">/100</span>
+            <span className="text-sm font-mono text-[#788397] dark:text-slate-400">/100</span>
           </div>
         </div>
 
@@ -396,21 +412,21 @@ export function ChapterDetailView({
           ].map((comp) => (
             <div
               key={comp.label}
-              className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 space-y-1.5"
+              className={`p-3 rounded-xl ${subjectTheme.cardBg} border ${subjectTheme.border} space-y-1.5`}
             >
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-300">{comp.label}</span>
-                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-[#253247] dark:text-slate-300">{comp.label}</span>
+                <span className="font-mono font-semibold tabular-nums text-[#253247] dark:text-slate-100">
                   {comp.score}/{comp.max}
                 </span>
               </div>
-              <div className="h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div className="h-1.5 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-emerald-600 dark:bg-emerald-400 rounded-full"
+                  className={`h-full ${subjectTheme.progressBar} rounded-full`}
                   style={{ width: `${Math.round((comp.score / comp.max) * 100)}%` }}
                 />
               </div>
-              {comp.hint && <p className="text-[11px] text-slate-500 dark:text-slate-400">{comp.hint}</p>}
+              {comp.hint && <p className="text-[11px] text-[#788397] dark:text-slate-400">{comp.hint}</p>}
             </div>
           ))}
         </div>

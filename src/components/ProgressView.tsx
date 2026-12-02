@@ -8,9 +8,11 @@ import {
   calculateTestAccuracy,
   calculateTestPercentage,
   generateSmartRecommendations,
+  getRecentMonthBuckets,
   toLocalDateStr,
 } from '../utils/calculations';
 import { SimpleBarChart, SimpleLineChart } from './Charts';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 interface ProgressViewProps {
   onNavigate: (page: NavPage) => void;
@@ -106,17 +108,13 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
         };
       });
     }
-    // Monthly (last 4 30-day blocks / months)
-    return [2, 1, 0].map((mAgo) => {
-      const dt = new Date();
-      dt.setMonth(dt.getMonth() - mAgo);
-      const prefix = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    return getRecentMonthBuckets(new Date(), 3).map(({ prefix, label }) => {
       const hrs =
         sessions
           .filter((s) => s.date.startsWith(prefix))
           .reduce((acc, s) => acc + s.durationSeconds, 0) / 3600;
       return {
-        label: dt.toLocaleDateString('en-US', { month: 'short' }),
+        label,
         value: Number(hrs.toFixed(1)),
       };
     });
@@ -176,53 +174,57 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
         ].map((stat) => (
           <div
             key={stat.label}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4"
+            className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4"
           >
-            <p className="text-xs text-slate-500 dark:text-slate-400">{stat.label}</p>
-            <p className="text-2xl font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
+            <p className="text-xs text-[#788397] dark:text-slate-400">{stat.label}</p>
+            <p className="text-2xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
               {stat.value}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">{stat.sub}</p>
+            <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">{stat.sub}</p>
           </div>
         ))}
       </section>
 
       {/* Class 11 & Class 12 Subject Breakdown */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
         <div>
-          <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Subject-Wise Syllabus Progress (Class 11 & Class 12)
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#788397] dark:text-slate-400">
             Physics, Chemistry, Botany, and Zoology completion across both classes
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {subjectMatrix.map((row) => (
-            <div
-              key={`${row.classLevel}_${row.subject}`}
-              className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-2"
-            >
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  Class {row.classLevel} {row.subject}
-                </span>
-                <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {row.completionPct}%
-                </span>
+          {subjectMatrix.map((row) => {
+            const theme = getSubjectTheme(row.subject);
+            return (
+              <div
+                key={`${row.classLevel}_${row.subject}`}
+                className={`p-4 rounded-xl ${theme.cardBg} border ${theme.border} space-y-2`}
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#253247] dark:text-slate-100 flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${theme.dot}`} aria-hidden="true" />
+                    Class {row.classLevel} {row.subject}
+                  </span>
+                  <span className={`font-mono font-bold tabular-nums ${theme.accentText}`}>
+                    {row.completionPct}%
+                  </span>
+                </div>
+                <div className="h-2 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full ${theme.progressBar} rounded-full`}
+                    style={{ width: `${row.completionPct}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 tabular-nums">
+                  {row.completedCount}/{row.totalCount} chapters · {row.hoursSpent}h logged
+                </p>
               </div>
-              <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#1E3A5F] dark:bg-emerald-500 rounded-full"
-                  style={{ width: `${row.completionPct}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {row.completedCount}/{row.totalCount} chapters · {row.hoursSpent}h logged
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

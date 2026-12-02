@@ -10,7 +10,7 @@ export function SimpleBarChart({
   data,
   unit = 'h',
   height = 160,
-  barColorClass = 'fill-[#1E3A5F] dark:fill-emerald-500',
+  barColorClass = 'bg-[#23395B] dark:bg-[#7CC09D] group-hover:bg-[#5276A7] dark:group-hover:bg-[#548B70]',
   goalValue,
   emptyLabel = 'No activity logged in this window yet.',
 }: {
@@ -30,7 +30,7 @@ export function SimpleBarChart({
 
   if (data.length === 0) {
     return (
-      <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="py-10 text-center text-sm text-[#788397] dark:text-slate-400">
         {emptyLabel}
       </div>
     );
@@ -48,15 +48,13 @@ export function SimpleBarChart({
           const pct = Math.max(allZero ? 0 : d.value > 0 ? 6 : 0, Math.round((d.value / maxVal) * 100));
           return (
             <div key={d.label} className="flex-1 flex flex-col items-center justify-end h-full min-w-0 group">
-              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1 truncate">
+              <span className="text-[11px] font-mono tabular-nums text-[#788397] dark:text-slate-400 mb-1 truncate">
                 {d.value > 0 ? `${d.value}${unit}` : '0'}
               </span>
-              <div className="w-full max-w-[36px] flex-1 flex items-end bg-slate-100 dark:bg-slate-800/70 rounded-t-md overflow-hidden">
+              <div className="w-full max-w-[36px] flex-1 flex items-end bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-t-md overflow-hidden">
                 <div
                   className={`w-full rounded-t-md transition-all duration-300 ${
-                    d.value > 0
-                      ? 'bg-[#1E3A5F] dark:bg-emerald-500 group-hover:bg-emerald-600 dark:group-hover:bg-emerald-400'
-                      : 'bg-transparent'
+                    d.value > 0 ? barColorClass : 'bg-transparent'
                   }`}
                   style={{ height: `${pct}%` }}
                   title={`${d.label}: ${d.value}${unit}`}
@@ -66,17 +64,17 @@ export function SimpleBarChart({
           );
         })}
       </div>
-      <div className="flex items-center gap-2 sm:gap-3 border-t border-slate-200 dark:border-slate-800 pt-2">
+      <div className="flex items-center gap-2 sm:gap-3 border-t border-slate-200 dark:border-[#20324D] pt-2">
         {data.map((d) => (
           <div key={d.label} className="flex-1 text-center min-w-0">
-            <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block truncate">
+            <span className="text-[11px] font-medium text-[#788397] dark:text-slate-400 block truncate">
               {d.label}
             </span>
           </div>
         ))}
       </div>
       {allZero && (
-        <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+        <p className="text-xs text-[#788397] dark:text-slate-400 pt-1">
           {emptyLabel}
         </p>
       )}
@@ -103,7 +101,7 @@ export function SimpleLineChart({
 }) {
   if (data.length === 0) {
     return (
-      <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="py-10 text-center text-sm text-[#788397] dark:text-slate-400">
         {emptyLabel}
       </div>
     );
@@ -149,7 +147,7 @@ export function SimpleLineChart({
                 y1={y}
                 x2={width - padX}
                 y2={y}
-                className="stroke-slate-200 dark:stroke-slate-800"
+                className="stroke-slate-200 dark:stroke-[#20324D]"
                 strokeDasharray="3 3"
                 strokeWidth="1"
               />
@@ -157,7 +155,7 @@ export function SimpleLineChart({
                 x={padX - 6}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono"
+                className="fill-[#788397] dark:fill-slate-500 text-[10px] font-mono"
               >
                 {Math.round(safeMax * ratio)}
               </text>
@@ -168,14 +166,14 @@ export function SimpleLineChart({
         {areaPoints && (
           <polygon
             points={areaPoints}
-            className="fill-emerald-500/10 dark:fill-emerald-400/10"
+            className="fill-[#5276A7]/15 dark:fill-[#7CC09D]/12"
           />
         )}
 
         {coords.length > 1 && (
           <polyline
             fill="none"
-            className="stroke-[#1E3A5F] dark:stroke-emerald-400"
+            className="stroke-[#23395B] dark:stroke-[#7CC09D]"
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -189,14 +187,14 @@ export function SimpleLineChart({
               cx={c.x}
               cy={c.y}
               r="4.5"
-              className="fill-white dark:fill-slate-900 stroke-[#1E3A5F] dark:stroke-emerald-400"
+              className="fill-white dark:fill-[#132033] stroke-[#23395B] dark:stroke-[#7CC09D]"
               strokeWidth="2.5"
             />
             <text
               x={c.x}
               y={c.y - 10}
               textAnchor="middle"
-              className="fill-slate-700 dark:fill-slate-200 text-[10px] font-mono font-semibold"
+              className="fill-[#253247] dark:fill-slate-200 text-[10px] font-mono font-semibold"
             >
               {c.value}
               {unit}
@@ -205,7 +203,7 @@ export function SimpleLineChart({
               x={c.x}
               y={height + 12}
               textAnchor="middle"
-              className="fill-slate-500 dark:fill-slate-400 text-[10px]"
+              className="fill-[#788397] dark:fill-slate-400 text-[10px]"
             >
               {c.label.length > 10 ? `${c.label.slice(0, 9)}…` : c.label}
             </text>
@@ -241,7 +239,7 @@ export function ProgressRing({
           r={radius}
           fill="none"
           strokeWidth={strokeWidth}
-          className="stroke-slate-200 dark:stroke-slate-800"
+          className="stroke-[#DCE6F2] dark:stroke-[#20324D]"
         />
         <circle
           cx={size / 2}
@@ -252,10 +250,10 @@ export function ProgressRing({
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           strokeLinecap="round"
-          className="stroke-emerald-600 dark:stroke-emerald-400 transition-all duration-300"
+          className="stroke-[#548B70] dark:stroke-[#7CC09D] transition-all duration-300"
         />
       </svg>
-      <span className="absolute text-xs font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+      <span className="absolute text-xs font-mono font-semibold tabular-nums text-[#253247] dark:text-slate-100">
         {label ?? `${clamped}%`}
       </span>
     </div>

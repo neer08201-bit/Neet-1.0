@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   collection,
@@ -6,12 +6,30 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  createUserWithEmailAndPassword,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  mapFirebaseAuthError,
+  OperationType,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  setPersistence,
+  signInWithEmailAndPassword,
+  updateFirebaseAuthProfile,
+  uploadProfilePicture,
+} from '../firebase';
 import { buildDemoWorkspace, WorkspaceSnapshot } from '../data/demoWorkspace';
 import { buildInitialChaptersForUser, EMPTY_CHECKLIST } from '../data/neetSyllabus';
 import {
@@ -29,6 +47,7 @@ import {
   StudyTask,
   SubjectName,
   TestRecord,
+  ThemePreference,
   UserProfile,
 } from '../types/neet';
 import { buildRevisionScheduleItems, calculateChapterCompletion, toLocalDateStr } from '../utils/calculations';
@@ -48,26 +67,35 @@ const LOCAL_STORAGE_KEY = 'neet_compass_local_workspace_v1';
 const DEMO_STORAGE_KEY = 'neet_compass_demo_workspace_v1';
 const MODE_STORAGE_KEY = 'neet_compass_mode_v1';
 const NOTIF_PREFS_KEY = 'neet_compass_notif_prefs_v1';
+const THEME_STORAGE_KEY = 'neet_compass_theme_v1';
 
 function buildCleanLocalWorkspace(): WorkspaceSnapshot {
   const uid = 'local-student';
   const today = toLocalDateStr();
+  const savedTheme = (localStorage.getItem(THEME_STORAGE_KEY) as ThemePreference | null) || 'light';
   return {
     profile: {
       uid,
+      fullName: 'NEET Aspirant',
       displayName: 'NEET Aspirant',
       email: 'local@neetcompass.app',
+      photoURL: '',
+      age: null,
+      phone: '',
+      prepClass: 'Class 11',
       prepStartDate: today,
       targetYear: 2027,
       dailyStudyGoalHours: 8,
       weeklyStudyGoalHours: 52,
       preferredSessionMinutes: 50,
+      dailyAvailableHours: 9,
       pomodoroFocusMinutes: 50,
       pomodoroShortBreakMinutes: 10,
       pomodoroLongBreakMinutes: 25,
       revisionIntervals: [1, 3, 7, 14, 30],
-      theme: 'light',
+      theme: savedTheme === 'dark' || savedTheme === 'system' ? savedTheme : 'light',
       notificationsEnabled: true,
+      profileCompleted: true,
     },
     chapters: buildInitialChaptersForUser(uid),
     tasks: [],
@@ -86,7 +114,7 @@ function readStoredSnapshot(key: string, fallback: () => WorkspaceSnapshot): Wor
     const parsed = JSON.parse(raw) as WorkspaceSnapshot;
     if (!parsed || !parsed.profile || !Array.isArray(parsed.chapters)) return fallback();
     return {
-      profile: parsed.profile,
+      profile: sanitizeUserProfileForSave(parsed.profile),
       chapters: parsed.chapters || [],
       tasks: parsed.tasks || [],
       sessions: parsed.sessions || [],
@@ -105,7 +133,10 @@ interface AppContextValue {
   firebaseUser: User | null;
   loading: boolean;
   syncError: string | null;
+  clearSyncError: () => void;
   isOnline: boolean;
+  needsProfileSetup: boolean;
+  resolvedTheme: 'light' | 'dark';
   profile: UserProfile;
   chapters: ChapterRecord[];
   tasks: StudyTask[];
@@ -118,6 +149,10 @@ interface AppContextValue {
   setNotifPrefs: (prefs: NotificationPreferences) => void;
 
   // Auth & mode switching
+  signUpWithEmail: (input: { fullName: string; email: string; password: string }) => Promise<void>;
+  signInWithEmail: (input: { email: string; password: string; remember: boolean }) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   enterLocalWorkspace: () => void;
   enterDemoWorkspace: () => void;
@@ -126,6 +161,8 @@ interface AppContextValue {
 
   // Profile & Settings
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  uploadAvatar: (file: File) => Promise<string>;
+  setThemePreference: (theme: ThemePreference) => Promise<void>;
   toggleTheme: () => Promise<void>;
 
   // Syllabus & Chapters
@@ -230,6 +267,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(NOTIF_PREFS_KEY, JSON.stringify(prefs));
   }, []);
 
+  // Track OS color scheme for 'system' theme mode
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: 'light' | 'dark' =
+    workspace.profile.theme === 'system'
+      ? systemDark
+        ? 'dark'
+        : 'light'
+      : workspace.profile.theme === 'dark'
+        ? 'dark'
+        : 'light';
+
   // Network connectivity listener
   useEffect(() => {
     const onUp = () => setIsOnline(true);
@@ -245,12 +306,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Apply light/dark theme to <html>
   useEffect(() => {
     const root = document.documentElement;
-    if (workspace.profile.theme === 'dark') {
+    if (resolvedTheme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
-  }, [workspace.profile.theme]);
+    localStorage.setItem(THEME_STORAGE_KEY, workspace.profile.theme || 'light');
+  }, [resolvedTheme, workspace.profile.theme]);
 
   // Persist local/demo workspace to localStorage whenever changed
   useEffect(() => {
@@ -261,14 +323,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [mode, workspace]);
 
-  // Automatic backlog rollover for past unfinished tasks (local & demo, and triggered for firebase once loaded)
+  // Automatic backlog rollover for past unfinished tasks (local, demo, and firebase)
+  const rolloverBusyRef = useRef(false);
   useEffect(() => {
-    if (mode !== 'local' && mode !== 'demo') return;
+    if (mode === 'unselected' || loading) return;
     const todayStr = toLocalDateStr();
-    const hasUnmarkedPast = workspace.tasks.some(
+    const unmarked = workspace.tasks.filter(
       (t) => !t.completed && !t.isBacklog && t.date < todayStr
     );
-    if (hasUnmarkedPast) {
+    if (unmarked.length === 0) return;
+
+    if (mode === 'local' || mode === 'demo') {
       setWorkspace((prev) => ({
         ...prev,
         tasks: prev.tasks.map((t) =>
@@ -277,8 +342,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : t
         ),
       }));
+    } else if (mode === 'firebase' && firebaseUser && !rolloverBusyRef.current) {
+      rolloverBusyRef.current = true;
+      void (async () => {
+        try {
+          for (const t of unmarked) {
+            await updateDoc(doc(db, 'users', firebaseUser.uid, 'tasks', t.id), {
+              isBacklog: true,
+              originalDate: t.originalDate || t.date,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        } catch {
+          // silently ignore if offline; next online sync will update
+        } finally {
+          rolloverBusyRef.current = false;
+        }
+      })();
     }
-  }, [mode, workspace.tasks]);
+  }, [mode, loading, workspace.tasks, firebaseUser]);
+
+  const pendingSignupNameRef = useRef<string | null>(null);
+  const profileNeedsSchemaSyncRef = useRef<boolean>(false);
 
   // Firebase Auth listener + Firestore User Bootstrap & Realtime Subscriptions
   useEffect(() => {
@@ -308,21 +393,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (!snap.exists()) {
           const today = toLocalDateStr();
+          const savedTheme =
+            (localStorage.getItem(THEME_STORAGE_KEY) as ThemePreference | null) || 'light';
+          const initialName =
+            pendingSignupNameRef.current || user.displayName || 'NEET Aspirant';
+          pendingSignupNameRef.current = null;
           const newProfile = sanitizeUserProfileForSave({
             uid: user.uid,
-            displayName: user.displayName || 'NEET Aspirant',
+            fullName: initialName,
+            displayName: initialName,
             email: user.email || 'student@neetcompass.app',
+            photoURL: user.photoURL || '',
+            age: null,
+            phone: '',
+            prepClass: 'Class 11',
             prepStartDate: today,
             targetYear: 2027,
             dailyStudyGoalHours: 8,
             weeklyStudyGoalHours: 52,
             preferredSessionMinutes: 50,
+            dailyAvailableHours: 9,
             pomodoroFocusMinutes: 50,
             pomodoroShortBreakMinutes: 10,
             pomodoroLongBreakMinutes: 25,
             revisionIntervals: [1, 3, 7, 14, 30],
-            theme: workspace.profile.theme || 'light',
+            theme: savedTheme,
             notificationsEnabled: true,
+            profileCompleted: false,
           });
 
           try {
@@ -331,6 +428,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
+            setWorkspace((prev) => ({ ...prev, profile: newProfile }));
 
             // Seed official NEET-UG syllabus in chunks after user doc exists
             const initialChapters = buildInitialChaptersForUser(user.uid);
@@ -350,6 +448,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           } catch (err) {
             handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
           }
+        } else {
+          const rawData = snap.data() as Record<string, unknown>;
+          const requiredMutable = [
+            'fullName',
+            'displayName',
+            'photoURL',
+            'age',
+            'phone',
+            'prepClass',
+            'prepStartDate',
+            'targetYear',
+            'dailyStudyGoalHours',
+            'weeklyStudyGoalHours',
+            'preferredSessionMinutes',
+            'dailyAvailableHours',
+            'pomodoroFocusMinutes',
+            'pomodoroShortBreakMinutes',
+            'pomodoroLongBreakMinutes',
+            'revisionIntervals',
+            'theme',
+            'notificationsEnabled',
+            'profileCompleted',
+          ];
+          profileNeedsSchemaSyncRef.current = requiredMutable.some((k) => !(k in rawData));
+          setWorkspace((prev) => ({
+            ...prev,
+            profile: sanitizeUserProfileForSave(snap.data() as UserProfile),
+          }));
         }
 
         // Subscribe to user profile and subcollections
@@ -360,7 +486,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               if (docSnap.exists()) {
                 setWorkspace((prev) => ({
                   ...prev,
-                  profile: docSnap.data() as UserProfile,
+                  profile: sanitizeUserProfileForSave(docSnap.data() as UserProfile),
                 }));
               }
             },
@@ -373,8 +499,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           mapper?: (docs: T[]) => T[]
         ) => {
           const colPath = `users/${user.uid}/${subName}`;
+          const colQuery = query(collection(db, colPath), where('userId', '==', user.uid));
           const unsub = onSnapshot(
-            collection(db, colPath),
+            colQuery,
             (colSnap) => {
               const items = colSnap.docs.map((d) => d.data() as T);
               setWorkspace((prev) => ({
@@ -410,12 +537,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const clearSyncError = useCallback(() => setSyncError(null), []);
+
+  const signUpWithEmail = useCallback(
+    async ({ fullName, email, password }: { fullName: string; email: string; password: string }) => {
+      setSyncError(null);
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        pendingSignupNameRef.current = fullName.trim();
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await updateFirebaseAuthProfile(cred.user, { displayName: fullName.trim() }).catch(() => {});
+        await sendEmailVerification(cred.user).catch(() => {});
+      } catch (err) {
+        pendingSignupNameRef.current = null;
+        const msg = mapFirebaseAuthError(err);
+        setSyncError(msg);
+        throw new Error(msg);
+      }
+    },
+    []
+  );
+
+  const signInWithEmail = useCallback(
+    async ({ email, password, remember }: { email: string; password: string; remember: boolean }) => {
+      setSyncError(null);
+      try {
+        await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } catch (err) {
+        const msg = mapFirebaseAuthError(err);
+        setSyncError(msg);
+        throw new Error(msg);
+      }
+    },
+    []
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    setSyncError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err) {
+      const msg = mapFirebaseAuthError(err);
+      setSyncError(msg);
+      throw new Error(msg);
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!firebaseUser) return;
+    try {
+      await sendEmailVerification(firebaseUser);
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+  }, [firebaseUser]);
+
   const signInWithGoogle = useCallback(async () => {
     setSyncError(null);
     try {
+      await setPersistence(auth, browserLocalPersistence);
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      const msg = mapFirebaseAuthError(err);
+      setSyncError(msg);
+      throw new Error(msg);
     }
   }, []);
 
@@ -450,6 +636,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const isFirebase = mode === 'firebase' && Boolean(firebaseUser);
   const currentUid = isFirebase ? firebaseUser!.uid : workspace.profile.uid;
+  const needsProfileSetup = isFirebase && !loading && !workspace.profile.profileCompleted;
+
+  const uploadAvatar = useCallback(
+    async (file: File): Promise<string> => {
+      if (isFirebase) {
+        const url = await uploadProfilePicture(currentUid, file);
+        if (firebaseUser) {
+          await updateFirebaseAuthProfile(firebaseUser, { photoURL: url }).catch(() => {});
+        }
+        return url;
+      }
+      // Offline/local fallback: resize to compact JPEG thumbnail under 1800 chars if possible
+      if (!file.type.startsWith('image/')) {
+        throw new Error('Please choose a valid image file.');
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 48;
+            canvas.height = 48;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('Could not process image.'));
+            ctx.drawImage(img, 0, 0, 48, 48);
+            resolve(canvas.toDataURL('image/jpeg', 0.6));
+          };
+          img.onerror = () => reject(new Error('Invalid image file.'));
+          img.src = String(reader.result);
+        };
+        reader.onerror = () => reject(new Error('Could not read file.'));
+        reader.readAsDataURL(file);
+      });
+      return dataUrl;
+    },
+    [isFirebase, currentUid, firebaseUser]
+  );
 
   const updateProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
@@ -460,35 +684,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         try {
           const updateFields: Record<string, unknown> = { updatedAt: serverTimestamp() };
           const allowed = [
+            'fullName',
             'displayName',
+            'photoURL',
+            'age',
+            'phone',
+            'prepClass',
             'prepStartDate',
             'targetYear',
             'dailyStudyGoalHours',
             'weeklyStudyGoalHours',
             'preferredSessionMinutes',
+            'dailyAvailableHours',
             'pomodoroFocusMinutes',
             'pomodoroShortBreakMinutes',
             'pomodoroLongBreakMinutes',
             'revisionIntervals',
             'theme',
             'notificationsEnabled',
+            'profileCompleted',
           ] as const;
           for (const key of allowed) {
-            if (key in patch) updateFields[key] = merged[key];
+            if (key in patch || profileNeedsSchemaSyncRef.current) {
+              updateFields[key] = merged[key];
+            }
           }
           await updateDoc(doc(db, path), updateFields);
+          profileNeedsSchemaSyncRef.current = false;
+          if (firebaseUser && (patch.displayName || patch.photoURL)) {
+            await updateFirebaseAuthProfile(firebaseUser, {
+              displayName: merged.displayName,
+              photoURL: merged.photoURL || null,
+            }).catch(() => {});
+          }
         } catch (err) {
           handleFirestoreError(err, OperationType.UPDATE, path);
         }
       }
     },
-    [workspace.profile, isFirebase, currentUid]
+    [workspace.profile, isFirebase, currentUid, firebaseUser]
+  );
+
+  const setThemePreference = useCallback(
+    async (theme: ThemePreference) => {
+      await updateProfile({ theme });
+    },
+    [updateProfile]
   );
 
   const toggleTheme = useCallback(async () => {
-    const nextTheme = workspace.profile.theme === 'dark' ? 'light' : 'dark';
+    const nextTheme: ThemePreference = resolvedTheme === 'dark' ? 'light' : 'dark';
     await updateProfile({ theme: nextTheme });
-  }, [workspace.profile.theme, updateProfile]);
+  }, [resolvedTheme, updateProfile]);
 
   const updateChapterChecklist = useCallback(
     async (chapterId: string, key: keyof ChapterChecklist, val: boolean) => {
@@ -1372,7 +1619,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       firebaseUser,
       loading,
       syncError,
+      clearSyncError,
       isOnline,
+      needsProfileSetup,
+      resolvedTheme,
       profile: workspace.profile,
       chapters: workspace.chapters,
       tasks: workspace.tasks,
@@ -1383,12 +1633,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resources: workspace.resources,
       notifPrefs,
       setNotifPrefs,
+      signUpWithEmail,
+      signInWithEmail,
+      sendPasswordReset,
+      resendVerificationEmail,
       signInWithGoogle,
       enterLocalWorkspace,
       enterDemoWorkspace,
       resetDemoWorkspace,
       signOutWorkspace,
       updateProfile,
+      uploadAvatar,
+      setThemePreference,
       toggleTheme,
       updateChapterChecklist,
       toggleChapterTopic,
@@ -1425,16 +1681,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       firebaseUser,
       loading,
       syncError,
+      clearSyncError,
       isOnline,
+      needsProfileSetup,
+      resolvedTheme,
       workspace,
       notifPrefs,
       setNotifPrefs,
+      signUpWithEmail,
+      signInWithEmail,
+      sendPasswordReset,
+      resendVerificationEmail,
       signInWithGoogle,
       enterLocalWorkspace,
       enterDemoWorkspace,
       resetDemoWorkspace,
       signOutWorkspace,
       updateProfile,
+      uploadAvatar,
+      setThemePreference,
       toggleTheme,
       updateChapterChecklist,
       toggleChapterTopic,

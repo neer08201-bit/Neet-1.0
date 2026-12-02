@@ -26,6 +26,7 @@ import {
   toLocalDateStr,
 } from '../utils/calculations';
 import { validateTaskInput } from '../utils/validation';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 const TASK_TYPES: TaskType[] = [
   'Watch lecture',
@@ -221,18 +222,18 @@ export function MyDayView() {
   return (
     <div className="space-y-6">
       {/* Top Date Switcher + Daily Summary Strip */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="font-display text-xl font-bold text-[#253247] dark:text-slate-100">
               My Day Study Plan
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">
               Plan realistic study blocks, track completion, and carry unfinished work cleanly into backlog
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <label htmlFor="myday-date" className="text-xs text-slate-500 dark:text-slate-400">
+            <label htmlFor="myday-date" className="text-xs text-[#788397] dark:text-slate-400">
               Date
             </label>
             <input
@@ -240,45 +241,45 @@ export function MyDayView() {
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
+              className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-3 border-t border-slate-100 dark:border-[#20324D]">
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Planned Hours</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Planned Hours</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100">
               {(plannedMinutes / 60).toFixed(1)}h
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Actual Study</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Actual Study</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D]">
               {(actualStudyMinutes / 60).toFixed(1)}h
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Total Tasks</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Total Tasks</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100">
               {dayTasks.length}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Completed</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Completed</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D]">
               {completedCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Remaining</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-slate-900 dark:text-slate-100">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Remaining</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100">
               {remainingCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Completion</p>
-            <p className="text-lg font-mono font-bold tabular-nums text-[#0F2744] dark:text-emerald-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">Completion</p>
+            <p className="text-lg font-mono font-bold tabular-nums text-[#23395B] dark:text-[#8FB3DF]">
               {dailyCompletionPct}%
             </p>
           </div>
@@ -286,7 +287,7 @@ export function MyDayView() {
       </section>
 
       {/* Intelligent Daily Feasibility Checker */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
@@ -370,8 +371,8 @@ export function MyDayView() {
       {/* Main Split: Add Task Form + Today's Task List */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Add Daily Task Form */}
-        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Add Study Task
           </h3>
           {formError && (
@@ -524,7 +525,7 @@ export function MyDayView() {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-sm font-medium hover:opacity-90"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-sm font-medium hover:opacity-95"
             >
               <Plus className="w-4 h-4" />
               Add to {selectedDate === todayStr ? 'Today' : selectedDate}
@@ -534,97 +535,110 @@ export function MyDayView() {
 
         {/* Daily Task Checklist + Backlog Section */}
         <div className="lg:col-span-7 space-y-6">
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
                 Tasks for {selectedDate === todayStr ? 'Today' : selectedDate}
               </h3>
-              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-xs font-mono text-[#788397] dark:text-slate-400 tabular-nums">
                 {completedCount}/{dayTasks.length} completed
               </span>
             </div>
 
             {dayTasks.length === 0 ? (
               <div className="py-10 text-center space-y-1">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <p className="text-sm font-medium text-[#253247] dark:text-slate-300">
                   No tasks planned for {selectedDate}
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#788397] dark:text-slate-400">
                   Use the form on the left or reschedule items from your backlog below.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {dayTasks.map((t) => (
-                  <div key={t.id} className="py-3 flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => handleCheckboxClick(t)}
-                        aria-label={
-                          t.completed
-                            ? `Mark ${t.chapterName} ${t.taskType} incomplete`
-                            : `Complete ${t.chapterName} ${t.taskType}`
-                        }
-                        className="mt-0.5 text-slate-400 hover:text-emerald-600 shrink-0"
-                      >
-                        {t.completed ? (
-                          <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Circle className="w-5 h-5" />
-                        )}
-                      </button>
-                      <div className="min-w-0 space-y-0.5">
-                        <p
-                          className={`text-sm font-medium ${
-                            t.completed
-                              ? 'line-through text-slate-400 dark:text-slate-500'
-                              : 'text-slate-900 dark:text-slate-100'
-                          }`}
-                        >
-                          {t.taskType}: {t.chapterName}
-                          {t.topicName ? ` — ${t.topicName}` : ''}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                          Class {t.classLevel} · {t.subject} · {t.priority} Priority · Planned{' '}
-                          {t.estimatedMinutes}m
-                          {t.actualMinutes > 0 ? ` · Actual ${t.actualMinutes}m` : ''}
-                          {t.questionsSolved > 0 ? ` · ${t.questionsSolved} Qs` : ''}
-                          {t.deadline ? ` · Due ${t.deadline}` : ''}
-                        </p>
-                        {t.notes && (
-                          <p className="text-xs text-slate-600 dark:text-slate-400">{t.notes}</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {!t.completed && (
+              <div className="space-y-2.5">
+                {dayTasks.map((t) => {
+                  const st = getSubjectTheme(t.subject);
+                  return (
+                    <div
+                      key={t.id}
+                      className={`p-3 rounded-xl border flex items-start justify-between gap-3 transition-colors ${
+                        t.completed
+                          ? 'bg-[#E7F3EC]/60 dark:bg-[#13261E]/70 border-[#C9E4D5] dark:border-[#244A39]'
+                          : 'bg-[#EEF4FA]/50 dark:bg-[#152437]/70 border-[#CFE0F2]/80 dark:border-[#264160]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
                         <button
                           type="button"
-                          onClick={() => rescheduleTask(t.id, addDays(selectedDate, 1))}
-                          aria-label={`Move ${t.chapterName} to tomorrow`}
-                          className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          onClick={() => handleCheckboxClick(t)}
+                          aria-label={
+                            t.completed
+                              ? `Mark ${t.chapterName} ${t.taskType} incomplete`
+                              : `Complete ${t.chapterName} ${t.taskType}`
+                          }
+                          className="mt-0.5 text-slate-400 hover:text-[#548B70] shrink-0"
                         >
-                          Tomorrow
+                          {t.completed ? (
+                            <CheckCircle2 className="w-5 h-5 text-[#548B70] dark:text-[#7CC09D]" />
+                          ) : (
+                            <Circle className="w-5 h-5" />
+                          )}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => deleteTask(t.id)}
-                        aria-label={`Delete task ${t.chapterName}`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        <div className="min-w-0 space-y-0.5">
+                          <p
+                            className={`text-sm font-medium flex items-center gap-2 ${
+                              t.completed
+                                ? 'line-through text-slate-400 dark:text-slate-500'
+                                : 'text-[#253247] dark:text-slate-100'
+                            }`}
+                          >
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
+                            <span className="truncate">
+                              {t.taskType}: {t.chapterName}
+                              {t.topicName ? ` — ${t.topicName}` : ''}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                            Class {t.classLevel} · <span className={st.accentText}>{t.subject}</span> · {t.priority} Priority · Planned{' '}
+                            {t.estimatedMinutes}m
+                            {t.actualMinutes > 0 ? ` · Actual ${t.actualMinutes}m` : ''}
+                            {t.questionsSolved > 0 ? ` · ${t.questionsSolved} Qs` : ''}
+                            {t.deadline ? ` · Due ${t.deadline}` : ''}
+                          </p>
+                          {t.notes && (
+                            <p className="text-xs text-[#253247] dark:text-slate-300">{t.notes}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!t.completed && (
+                          <button
+                            type="button"
+                            onClick={() => rescheduleTask(t.id, addDays(selectedDate, 1))}
+                            aria-label={`Move ${t.chapterName} to tomorrow`}
+                            className="px-2 py-1 rounded-lg text-[11px] font-medium text-[#23395B] dark:text-slate-300 hover:bg-white dark:hover:bg-[#1B2C44]"
+                          >
+                            Tomorrow
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteTask(t.id)}
+                          aria-label={`Delete task ${t.chapterName}`}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
 
           {/* Automatic Backlog Management */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { addDays, toLocalDateStr } from '../utils/calculations';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 export function PlannerView() {
   const { tasks, revisions, tests, rescheduleTask } = useApp();
@@ -37,14 +38,14 @@ export function PlannerView() {
     return cells;
   }, [monthCursor]);
 
-  const selectedDayTasks = tasks.filter((t) => t.date === selectedDate);
+  const selectedDayTasks = tasks.filter((t) => t.date === selectedDate && !t.isBacklog);
   const selectedDayRevs = revisions.filter((r) => r.scheduledDate === selectedDate);
   const selectedDayTests = tests.filter((t) => t.date === selectedDate);
   const backlogTasks = tasks.filter((t) => !t.completed && t.isBacklog);
 
   return (
     <div className="space-y-6">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
             Study Planner & Calendar
@@ -54,14 +55,14 @@ export function PlannerView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+        <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl">
           <button
             type="button"
             onClick={() => setViewMode('week')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
               viewMode === 'week'
-                ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                : 'text-[#788397] dark:text-slate-300'
             }`}
           >
             Weekly Planner
@@ -71,8 +72,8 @@ export function PlannerView() {
             onClick={() => setViewMode('month')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
               viewMode === 'month'
-                ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                : 'text-[#788397] dark:text-slate-300'
             }`}
           >
             Monthly Overview
@@ -96,8 +97,8 @@ export function PlannerView() {
                 onClick={() => setSelectedDate(dStr)}
                 className={`text-left p-3.5 rounded-2xl border transition-colors min-h-[120px] flex flex-col justify-between ${
                   isSelected
-                    ? 'bg-[#0F2744] text-white border-[#0F2744] dark:bg-emerald-700 dark:border-emerald-700'
-                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    ? 'bg-[#23395B] text-white border-[#23395B] dark:bg-[#548B70] dark:border-[#548B70]'
+                    : 'bg-white dark:bg-[#132033] border-slate-200 dark:border-[#20324D] hover:border-[#5276A7] dark:hover:border-[#548B70]'
                 }`}
               >
                 <div>
@@ -197,32 +198,38 @@ export function PlannerView() {
 
       {/* Selected Day Agenda & Move Between Dates */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Schedule for {selectedDate}
           </h3>
 
           {selectedDayTasks.length === 0 &&
           selectedDayRevs.length === 0 &&
           selectedDayTests.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 py-6 text-center">
+            <p className="text-sm text-[#788397] dark:text-slate-400 py-6 text-center">
               Nothing scheduled for {selectedDate}.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 space-y-1">
-              {selectedDayTasks.map((t) => (
-                <div key={t.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                      Task: {t.taskType} — {t.chapterName}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {t.subject} · {t.estimatedMinutes}m · {t.completed ? 'Completed' : t.priority}
-                    </p>
-                  </div>
+            <div className="divide-y divide-slate-100 dark:divide-[#20324D] space-y-1">
+              {selectedDayTasks.map((t) => {
+                const st = getSubjectTheme(t.subject);
+                return (
+                  <div key={t.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#253247] dark:text-slate-100 truncate">
+                          Task: {t.taskType} — {t.chapterName}
+                        </p>
+                        <p className="text-xs text-[#788397] dark:text-slate-400">
+                          <span className={st.accentText}>{t.subject}</span> · {t.estimatedMinutes}m ·{' '}
+                          {t.completed ? 'Completed' : t.priority}
+                        </p>
+                      </div>
+                    </div>
                   {!t.completed && (
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <label className="text-[11px] text-slate-500">Move to:</label>
+                      <label className="text-[11px] text-[#788397]">Move to:</label>
                       <input
                         type="date"
                         value={t.date}
@@ -230,19 +237,20 @@ export function PlannerView() {
                           if (e.target.value) void rescheduleTask(t.id, e.target.value);
                         }}
                         aria-label={`Move ${t.chapterName} to another date`}
-                        className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
+                        className="px-2 py-1 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
                       />
                     </div>
                   )}
-                </div>
-              ))}
+                  </div>
+                );
+              })}
 
               {selectedDayRevs.map((r) => (
                 <div key={r.id} className="py-2.5">
-                  <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                  <p className="text-sm font-medium text-[#548B70] dark:text-[#7CC09D]">
                     Revision (Day {r.intervalDay}): {r.chapterName}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[#788397] dark:text-slate-400">
                     {r.subject} · {r.status}
                   </p>
                 </div>
@@ -250,10 +258,10 @@ export function PlannerView() {
 
               {selectedDayTests.map((ex) => (
                 <div key={ex.id} className="py-2.5">
-                  <p className="text-sm font-medium text-[#0F2744] dark:text-slate-100">
+                  <p className="text-sm font-medium text-[#23395B] dark:text-slate-100">
                     Test: {ex.testName}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <p className="text-xs text-[#788397] dark:text-slate-400 font-mono">
                     Score: {ex.marksObtained}/{ex.maxMarks}
                   </p>
                 </div>
@@ -262,8 +270,8 @@ export function PlannerView() {
           )}
         </section>
 
-        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-3">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Assign Backlog to {selectedDate}
           </h3>
           {backlogTasks.length === 0 ? (

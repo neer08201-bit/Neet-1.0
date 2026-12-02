@@ -9,6 +9,7 @@ import {
 } from '../utils/calculations';
 import { validateTestInput } from '../utils/validation';
 import { SimpleLineChart } from './Charts';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
@@ -106,6 +107,25 @@ export function TestsView() {
     setNotes('');
   };
 
+  const handleSwitchSection = (next: 'mock' | 'chapter') => {
+    setSection(next);
+    setFormError(null);
+    if (next === 'mock') {
+      setTimeTaken('180');
+      setMaxMarks('720');
+      setCorrect('155');
+      setIncorrect('18');
+      setUnattempted('7');
+    } else {
+      setTimeTaken('45');
+      setMaxMarks('180');
+      setMarksObtained('150');
+      setCorrect('40');
+      setIncorrect('4');
+      setUnattempted('1');
+    }
+  };
+
   const activeTests = (section === 'mock' ? mockTests : chapterTests).slice().reverse();
   const chartData = (section === 'mock' ? mockTests : chapterTests).map((t) => ({
     label: t.date.slice(5),
@@ -115,25 +135,25 @@ export function TestsView() {
   return (
     <div className="space-y-6">
       {/* Section Switcher: Full Mock Tests vs Chapter Tests */}
-      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+      <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl w-fit">
         <button
           type="button"
-          onClick={() => setSection('mock')}
+          onClick={() => handleSwitchSection('mock')}
           className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
             section === 'mock'
-              ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-              : 'text-slate-600 dark:text-slate-300'
+              ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+              : 'text-[#788397] dark:text-slate-300'
           }`}
         >
           Full Mock Tests ({mockTests.length})
         </button>
         <button
           type="button"
-          onClick={() => setSection('chapter')}
+          onClick={() => handleSwitchSection('chapter')}
           className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
             section === 'chapter'
-              ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-              : 'text-slate-600 dark:text-slate-300'
+              ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+              : 'text-[#788397] dark:text-slate-300'
           }`}
         >
           Chapter Tests ({chapterTests.length})
@@ -141,7 +161,7 @@ export function TestsView() {
       </div>
 
       {/* Performance Graph */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-2">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-2">
         <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
           {section === 'mock' ? 'Full Mock Test Score Progression (/720)' : 'Chapter Test Percentage Trend (%)'}
         </h2>
@@ -155,8 +175,8 @@ export function TestsView() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Log Test Form */}
-        <section className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             {section === 'mock' ? 'Record Full Mock Test' : 'Record Chapter Test'}
           </h3>
           {formError && <p className="text-xs text-rose-600 dark:text-rose-400">{formError}</p>}
@@ -357,7 +377,7 @@ export function TestsView() {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-sm font-medium"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-sm font-medium"
             >
               <Plus className="w-4 h-4" />
               Save Test Result
@@ -366,47 +386,49 @@ export function TestsView() {
         </section>
 
         {/* Test History Table */}
-        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+        <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             {section === 'mock' ? 'Mock Test History' : 'Chapter Test History'}
           </h3>
 
           {activeTests.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 py-8 text-center">
+            <p className="text-sm text-[#788397] dark:text-slate-400 py-8 text-center">
               No {section === 'mock' ? 'full mock' : 'chapter'} tests recorded yet.
             </p>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-[#20324D]">
               {activeTests.map((t) => {
                 const pct = calculateTestPercentage(t.marksObtained, t.maxMarks);
                 const acc = calculateTestAccuracy(t.correctAnswers, t.incorrectAnswers);
+                const subjTheme = t.testCategory === 'chapter' ? getSubjectTheme(t.subject) : null;
                 return (
                   <div key={t.id} className="py-3.5 flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {t.testName}
+                      <p className="text-sm font-semibold text-[#253247] dark:text-slate-100 flex items-center gap-2">
+                        {subjTheme && <span className={`w-2 h-2 rounded-full shrink-0 ${subjTheme.dot}`} aria-hidden="true" />}
+                        <span className="truncate">{t.testName}</span>
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
                         {t.date}
                         {t.testCategory === 'chapter' ? ` · Class ${t.classLevel} ${t.subject} · ${t.chapterName}` : ''}
                         {t.testCategory === 'mock'
                           ? ` · P: ${t.physicsMarks} · C: ${t.chemistryMarks} · B: ${t.biologyMarks}`
                           : ''}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
                         {t.correctAnswers} Correct · {t.incorrectAnswers} Wrong · {t.unattempted} Unattempted ·{' '}
                         {acc}% Accuracy · {t.timeTakenMinutes} mins
                       </p>
                       {t.notes && (
-                        <p className="text-xs text-slate-600 dark:text-slate-400">{t.notes}</p>
+                        <p className="text-xs text-[#253247] dark:text-slate-300">{t.notes}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right">
-                        <p className="text-base font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        <p className="text-base font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D]">
                           {t.marksObtained}/{t.maxMarks}
                         </p>
-                        <p className="text-xs font-mono text-slate-500 tabular-nums">{pct}%</p>
+                        <p className="text-xs font-mono text-[#788397] tabular-nums">{pct}%</p>
                       </div>
                       <button
                         type="button"

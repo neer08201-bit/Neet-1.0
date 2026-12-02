@@ -9,6 +9,7 @@ import {
 } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import { formatDurationClock, formatMinutesCompact, toLocalDateStr } from '../utils/calculations';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 interface FocusTimerViewProps {
   preselectedChapter?: ChapterRecord | null;
@@ -69,12 +70,12 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
   const lastTickRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (preselectedChapter) {
+    if (preselectedChapter && !hasStarted) {
       setClassLevel(preselectedChapter.classLevel);
       setSubject(preselectedChapter.subject);
       setChapterId(preselectedChapter.id);
     }
-  }, [preselectedChapter]);
+  }, [preselectedChapter, hasStarted]);
 
   useEffect(() => {
     if (filteredChapters.length > 0 && !filteredChapters.some((c) => c.id === chapterId)) {
@@ -187,15 +188,16 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
   const todaySessions = sessions
     .filter((s) => s.date === todayStr)
     .sort((a, b) => b.endTime.localeCompare(a.endTime));
+  const activeSubjectTheme = getSubjectTheme(activeChapter?.subject || subject);
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Timer Card */}
-        <section className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6">
+        <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-6 space-y-6">
           {/* Mode Selector */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+            <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl">
               {([
                 { id: 'pomodoro', label: 'Pomodoro' },
                 { id: 'countdown', label: 'Countdown' },
@@ -211,8 +213,8 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
                   }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     mode === m.id
-                      ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                      : 'text-[#788397] dark:text-slate-300'
                   }`}
                 >
                   {m.label}
@@ -222,7 +224,7 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
 
             {mode === 'countdown' && (
               <div className="flex items-center gap-2 text-xs">
-                <label htmlFor="custom-timer-mins" className="text-slate-500 dark:text-slate-400">
+                <label htmlFor="custom-timer-mins" className="text-[#788397] dark:text-slate-400">
                   Minutes
                 </label>
                 <input
@@ -236,7 +238,7 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
                     setPhaseElapsedSeconds(0);
                   }}
                   disabled={isRunning}
-                  className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                  className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] font-mono"
                 />
               </div>
             )}
@@ -254,8 +256,8 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
                     onClick={() => handleSwitchPomodoroPhase(p.id)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium ${
                       pomodoroPhase === p.id
-                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300'
-                        : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-[#E7F3EC] text-[#2E5C47] dark:bg-[#13261E] dark:text-[#7CC09D]'
+                        : 'text-[#788397] dark:text-slate-400 hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]'
                     }`}
                   >
                     {p.label}
@@ -266,13 +268,20 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
           </div>
 
           {/* Digital Clock Display */}
-          <div className="py-8 rounded-2xl bg-[#0F2744] text-white text-center space-y-2">
-            <p className="text-xs font-medium text-emerald-300">
-              {mode === 'pomodoro' && pomodoroPhase !== 'study'
-                ? 'Break Time (does not count toward study hours)'
-                : activeChapter
-                  ? `${activeChapter.subject} · ${activeChapter.name}`
-                  : 'Select a chapter to begin'}
+          <div className="py-8 px-4 rounded-2xl bg-gradient-to-br from-[#23395B] to-[#32517C] dark:from-[#0E1B2F] dark:to-[#182B47] border border-[#2D4770]/40 dark:border-[#243958] text-white text-center space-y-2">
+            <p className="text-xs font-medium text-[#A8D5BE] inline-flex items-center justify-center gap-2">
+              {mode === 'pomodoro' && pomodoroPhase !== 'study' ? (
+                'Break Time (does not count toward study hours)'
+              ) : activeChapter ? (
+                <>
+                  <span className={`w-2 h-2 rounded-full ${activeSubjectTheme.dot}`} aria-hidden="true" />
+                  <span>
+                    {activeChapter.subject} · {activeChapter.name}
+                  </span>
+                </>
+              ) : (
+                'Select a chapter to begin'
+              )}
             </p>
             <div
               data-testid="timer-display"
@@ -280,7 +289,7 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
             >
               {formatDurationClock(displaySeconds)}
             </div>
-            <p className="text-xs text-slate-300 tabular-nums">
+            <p className="text-xs text-[#D6E3F3] tabular-nums">
               Recorded active study time: {formatDurationClock(activeStudySeconds)} · Paused time excluded
             </p>
           </div>

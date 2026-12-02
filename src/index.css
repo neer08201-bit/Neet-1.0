@@ -6,11 +6,36 @@
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* Minimal Academic Palette */
+    --nc-navy: #23395B;
+    --nc-blue: #5276A7;
+    --nc-soft-blue: #EEF4FA;
+    --nc-lavender: #F0EDFA;
+    --nc-soft-green: #E7F3EC;
+    --nc-green: #548B70;
+    --nc-cream: #FAF7F0;
+    --nc-text: #253247;
+    --nc-text-muted: #788397;
+    --nc-bg: #F6F8FB;
+    --nc-card: #FFFFFF;
+  }
+
+  .dark {
+    --nc-bg: #0B1526;
+    --nc-card: #132033;
+    --nc-text: #EBF1F8;
+    --nc-text-muted: #93A4BC;
   }
 
   html {
     font-family: var(--font-body);
     scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--nc-bg);
+    color: var(--nc-text);
   }
 
   h1, h2, h3, h4, .font-display {

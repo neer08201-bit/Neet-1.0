@@ -8,7 +8,7 @@ service cloud.firestore {
 
     // --- Shared Hardened Primitives ---
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isVerified() {
@@ -17,6 +17,12 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAuthorizedOwner(userId) {
+      return isOwner(userId) && (
+        isVerified() || request.auth.token.firebase.sign_in_provider == 'password'
+      );
     }
 
     function isValidId(id) {
@@ -46,31 +52,40 @@ service cloud.firestore {
     // --- Entity Validation Blueprints ---
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
-        'uid', 'displayName', 'email', 'prepStartDate', 'targetYear',
-        'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
-        'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
-        'revisionIntervals', 'theme', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        'uid', 'fullName', 'displayName', 'email', 'photoURL', 'age', 'phone', 'prepClass',
+        'prepStartDate', 'targetYear', 'dailyStudyGoalHours', 'weeklyStudyGoalHours',
+        'preferredSessionMinutes', 'dailyAvailableHours', 'pomodoroFocusMinutes',
+        'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes', 'revisionIntervals',
+        'theme', 'notificationsEnabled', 'profileCompleted', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'uid', 'displayName', 'email', 'prepStartDate', 'targetYear',
-        'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
-        'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
-        'revisionIntervals', 'theme', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        'uid', 'fullName', 'displayName', 'email', 'photoURL', 'age', 'phone', 'prepClass',
+        'prepStartDate', 'targetYear', 'dailyStudyGoalHours', 'weeklyStudyGoalHours',
+        'preferredSessionMinutes', 'dailyAvailableHours', 'pomodoroFocusMinutes',
+        'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes', 'revisionIntervals',
+        'theme', 'notificationsEnabled', 'profileCompleted', 'createdAt', 'updatedAt'
       ]) &&
       data.uid is string && data.uid == userId && isValidId(data.uid) &&
+      data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
       data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
       data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      data.photoURL is string && data.photoURL.size() <= 2000 &&
+      (data.age == null || (data.age is int && data.age >= 12 && data.age <= 40)) &&
+      data.phone is string && data.phone.size() <= 25 &&
+      data.prepClass is string && data.prepClass in ['Class 11', 'Class 12', 'Dropper'] &&
       data.prepStartDate is string && data.prepStartDate.size() == 10 &&
       data.targetYear is int && data.targetYear >= 2024 && data.targetYear <= 2035 &&
       data.dailyStudyGoalHours is number && data.dailyStudyGoalHours >= 0.5 && data.dailyStudyGoalHours <= 18 &&
       data.weeklyStudyGoalHours is number && data.weeklyStudyGoalHours >= 1 && data.weeklyStudyGoalHours <= 126 &&
       data.preferredSessionMinutes is int && data.preferredSessionMinutes >= 10 && data.preferredSessionMinutes <= 240 &&
+      (data.dailyAvailableHours == null || (data.dailyAvailableHours is number && data.dailyAvailableHours >= 0.5 && data.dailyAvailableHours <= 20)) &&
       data.pomodoroFocusMinutes is int && data.pomodoroFocusMinutes >= 10 && data.pomodoroFocusMinutes <= 120 &&
       data.pomodoroShortBreakMinutes is int && data.pomodoroShortBreakMinutes >= 1 && data.pomodoroShortBreakMinutes <= 30 &&
       data.pomodoroLongBreakMinutes is int && data.pomodoroLongBreakMinutes >= 5 && data.pomodoroLongBreakMinutes <= 60 &&
       data.revisionIntervals is list && data.revisionIntervals.size() >= 1 && data.revisionIntervals.size() <= 10 &&
       data.revisionIntervals[0] is int &&
-      data.theme is string && data.theme in ['light', 'dark'] &&
+      data.theme is string && data.theme in ['light', 'dark', 'system'] &&
       data.notificationsEnabled is bool &&
+      data.profileCompleted is bool &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -280,99 +295,97 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
-      allow create: if isValidId(userId) && isVerified() && isOwner(userId) &&
+      allow create: if isValidId(userId) && isAuthorizedOwner(userId) &&
         isValidUserProfile(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isValidId(userId) && isVerified() && isOwner(userId) &&
+      allow update: if isValidId(userId) && isAuthorizedOwner(userId) &&
         isValidUserProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'prepStartDate', 'targetYear',
-          'dailyStudyGoalHours', 'weeklyStudyGoalHours', 'preferredSessionMinutes',
-          'pomodoroFocusMinutes', 'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes',
-          'revisionIntervals', 'theme', 'notificationsEnabled', 'updatedAt'
+          'fullName', 'displayName', 'photoURL', 'age', 'phone', 'prepClass',
+          'prepStartDate', 'targetYear', 'dailyStudyGoalHours', 'weeklyStudyGoalHours',
+          'preferredSessionMinutes', 'dailyAvailableHours', 'pomodoroFocusMinutes',
+          'pomodoroShortBreakMinutes', 'pomodoroLongBreakMinutes', 'revisionIntervals',
+          'theme', 'notificationsEnabled', 'profileCompleted', 'updatedAt'
         ]);
       allow delete: if false;
 
       match /chapters/{chapterId} {
         allow get: if isValidId(userId) && isValidId(chapterId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(chapterId) && isAuthorizedOwner(userId) &&
           isValidChapterRecord(incoming(), userId, chapterId) &&
           userExists(userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) &&
+        allow update: if isValidId(userId) && isValidId(chapterId) && isAuthorizedOwner(userId) &&
           isValidChapterRecord(incoming(), userId, chapterId) &&
           userExists(userId) &&
           incoming().id == existing().id &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            // Action: Edit chapter details or syllabus topics
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'order', 'estimatedHours', 'difficulty', 'topics', 'updatedAt'
             ]) ||
-            // Action: Update study checklist, status, hours, questions, or revision dates
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'studyMinutes', 'questionsSolved', 'lastStudiedDate',
               'nextRevisionDate', 'topics', 'checklist', 'updatedAt'
             ])
           );
-        allow delete: if isValidId(userId) && isValidId(chapterId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(chapterId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /tasks/{taskId} {
         allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(taskId) && isAuthorizedOwner(userId) &&
           isValidStudyTask(incoming(), userId, taskId) &&
           userExists(userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) &&
+        allow update: if isValidId(userId) && isValidId(taskId) && isAuthorizedOwner(userId) &&
           isValidStudyTask(incoming(), userId, taskId) &&
           userExists(userId) &&
           incoming().id == existing().id &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            // Action: Complete or update logged progress on task
             incoming().diff(existing()).affectedKeys().hasOnly([
               'completed', 'actualMinutes', 'questionsSolved', 'notes', 'isBacklog', 'updatedAt'
             ]) ||
-            // Action: Reschedule or edit task metadata / move to backlog
             incoming().diff(existing()).affectedKeys().hasOnly([
               'date', 'topicName', 'taskType', 'estimatedMinutes', 'priority',
               'deadline', 'isBacklog', 'originalDate', 'notes', 'updatedAt'
             ])
           );
-        allow delete: if isValidId(userId) && isValidId(taskId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /sessions/{sessionId} {
         allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(sessionId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(sessionId) && isAuthorizedOwner(userId) &&
           isValidStudySession(incoming(), userId, sessionId) &&
           userExists(userId) &&
           incoming().createdAt == request.time;
         allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /revisions/{revisionId} {
         allow get: if isValidId(userId) && isValidId(revisionId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(revisionId) && isAuthorizedOwner(userId) &&
           isValidRevisionItem(incoming(), userId, revisionId) &&
           userExists(userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) &&
+        allow update: if isValidId(userId) && isValidId(revisionId) && isAuthorizedOwner(userId) &&
           isValidRevisionItem(incoming(), userId, revisionId) &&
           userExists(userId) &&
           existing().status == 'pending' &&
@@ -380,65 +393,61 @@ service cloud.firestore {
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            // Action: Complete revision and log recall rating
             (incoming().status == 'completed' &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'status', 'completedDate', 'recallRating', 'notes', 'updatedAt'
               ])) ||
-            // Action: Reschedule pending revision
             (incoming().status == 'pending' &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'scheduledDate', 'notes', 'updatedAt'
               ]))
           );
-        allow delete: if isValidId(userId) && isValidId(revisionId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(revisionId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /tests/{testId} {
         allow get: if isValidId(userId) && isValidId(testId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(testId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(testId) && isAuthorizedOwner(userId) &&
           isValidTestRecord(incoming(), userId, testId) &&
           userExists(userId) &&
           incoming().createdAt == request.time;
         allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(testId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(testId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /mistakes/{mistakeId} {
         allow get: if isValidId(userId) && isValidId(mistakeId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(mistakeId) && isAuthorizedOwner(userId) &&
           isValidMistakeEntry(incoming(), userId, mistakeId) &&
           userExists(userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) &&
+        allow update: if isValidId(userId) && isValidId(mistakeId) && isAuthorizedOwner(userId) &&
           isValidMistakeEntry(incoming(), userId, mistakeId) &&
           userExists(userId) &&
           incoming().id == existing().id &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            // Action: Update reattempt status
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
-            // Action: Edit mistake explanation or concept
             incoming().diff(existing()).affectedKeys().hasOnly([
               'topicOrQuestion', 'category', 'explanation', 'correctConcept', 'status', 'updatedAt'
             ])
           );
-        allow delete: if isValidId(userId) && isValidId(mistakeId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(mistakeId) && isAuthorizedOwner(userId) && userExists(userId);
       }
 
       match /resources/{resourceId} {
         allow get: if isValidId(userId) && isValidId(resourceId) && isOwner(userId) && userExists(userId);
         allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
-        allow create: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) &&
+        allow create: if isValidId(userId) && isValidId(resourceId) && isAuthorizedOwner(userId) &&
           isValidResourceItem(incoming(), userId, resourceId) &&
           userExists(userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
-        allow update: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) &&
+        allow update: if isValidId(userId) && isValidId(resourceId) && isAuthorizedOwner(userId) &&
           isValidResourceItem(incoming(), userId, resourceId) &&
           userExists(userId) &&
           incoming().id == existing().id &&
@@ -448,7 +457,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'content', 'url', 'fileName', 'type', 'updatedAt'
           ]);
-        allow delete: if isValidId(userId) && isValidId(resourceId) && isVerified() && isOwner(userId) && userExists(userId);
+        allow delete: if isValidId(userId) && isValidId(resourceId) && isAuthorizedOwner(userId) && userExists(userId);
       }
     }
   }

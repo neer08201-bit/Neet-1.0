@@ -11,6 +11,7 @@ import {
   calculateTestAccuracy,
   calculateTestPercentage,
   generateSmartRecommendations,
+  getRecentMonthBuckets,
 } from './calculations';
 import { EMPTY_CHECKLIST } from '../data/neetSyllabus';
 import { ChapterRecord, MistakeEntry, RevisionItem, StudySession, StudyTask, TestRecord } from '../types/neet';
@@ -346,3 +347,13 @@ test('calculateDailyComparison and generateSmartRecommendations produce coherent
   assert.ok(recs.some((r) => r.category === 'revision'));
   assert.ok(recs.some((r) => r.category === 'mistakes'));
 });
+
+test('getRecentMonthBuckets handles 31st day of month without skipping February', () => {
+  const march31 = new Date(2026, 2, 31); // March 31, 2026
+  const buckets = getRecentMonthBuckets(march31, 3);
+  assert.deepEqual(
+    buckets.map((b) => b.prefix),
+    ['2026-01', '2026-02', '2026-03']
+  );
+});
+

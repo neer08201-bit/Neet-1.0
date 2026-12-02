@@ -13,6 +13,7 @@ import {
   formatMinutesCompact,
 } from '../utils/calculations';
 import { ChapterDetailView } from './ChapterDetailView';
+import { getSubjectTheme } from '../utils/subjectTheme';
 
 interface SyllabusViewProps {
   initialClass: ClassLevel;
@@ -35,6 +36,7 @@ export function SyllabusView({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Not Started' | 'In Progress' | 'Completed'>('All');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [chapterToDelete, setChapterToDelete] = useState<ChapterRecord | null>(null);
 
   // Add Chapter Modal State
   const [newName, setNewName] = useState('');
@@ -62,6 +64,7 @@ export function SyllabusView({
 
   const classStats = calculateSyllabusProgress(chapters, { classLevel });
   const subjectStats = calculateSyllabusProgress(chapters, { classLevel, subject });
+  const activeSubjectTheme = getSubjectTheme(subject);
 
   const filteredChapters = chapters
     .filter((c) => c.classLevel === classLevel && c.subject === subject)
@@ -93,11 +96,17 @@ export function SyllabusView({
     setShowAddModal(false);
   };
 
+  const confirmDeleteChapter = async () => {
+    if (!chapterToDelete) return;
+    await deleteChapter(chapterToDelete.id);
+    setChapterToDelete(null);
+  };
+
   return (
     <div className="space-y-6">
       {/* Class Switcher + Overall Class Progress */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
+      <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl w-fit">
           {(['11', '12'] as ClassLevel[]).map((lvl) => (
             <button
               key={lvl}
@@ -105,8 +114,8 @@ export function SyllabusView({
               onClick={() => setClassLevel(lvl)}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap ${
                 classLevel === lvl
-                  ? 'bg-[#0F2744] text-white dark:bg-emerald-600'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                  : 'text-[#253247] dark:text-slate-300 hover:text-[#23395B] dark:hover:text-white'
               }`}
             >
               Class {lvl}
@@ -116,12 +125,12 @@ export function SyllabusView({
 
         <div className="flex items-center gap-6 text-xs sm:text-sm tabular-nums">
           <div>
-            <span className="text-slate-500 dark:text-slate-400">Class {classLevel} Completion: </span>
-            <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+            <span className="text-[#788397] dark:text-slate-400">Class {classLevel} Completion: </span>
+            <span className="font-mono font-bold text-[#253247] dark:text-slate-100">
               {classStats.completionPct}%
             </span>
           </div>
-          <div className="hidden sm:block text-slate-500 dark:text-slate-400">
+          <div className="hidden sm:block text-[#788397] dark:text-slate-400">
             {classStats.completedCount}/{classStats.totalCount} chapters done
           </div>
         </div>
@@ -131,6 +140,7 @@ export function SyllabusView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {SUBJECTS.map((subj) => {
           const st = calculateSyllabusProgress(chapters, { classLevel, subject: subj });
+          const theme = getSubjectTheme(subj);
           const isSelected = subject === subj;
           const bioLabel = subj === 'Botany' || subj === 'Zoology' ? `Biology · ${subj}` : subj;
           return (
@@ -140,17 +150,23 @@ export function SyllabusView({
               onClick={() => setSubject(subj)}
               className={`text-left p-4 rounded-2xl border transition-colors ${
                 isSelected
-                  ? 'bg-[#0F2744] text-white border-[#0F2744] dark:bg-emerald-600 dark:border-emerald-600'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                  ? `${theme.selectedBg} text-white ${theme.selectedBorder} shadow-sm`
+                  : `${theme.cardBg} ${theme.border} text-[#253247] dark:text-slate-100 hover:brightness-98`
               }`}
             >
-              <p
-                className={`text-xs ${
-                  isSelected ? 'text-slate-300 dark:text-emerald-100' : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                Class {classLevel}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className={`text-xs ${
+                    isSelected ? 'text-white/80' : theme.accentText
+                  }`}
+                >
+                  Class {classLevel}
+                </p>
+                <span
+                  className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white/90' : theme.dot}`}
+                  aria-hidden="true"
+                />
+              </div>
               <p className="font-display font-semibold text-base mt-0.5">{bioLabel}</p>
               <div className="mt-3 flex items-center justify-between text-xs tabular-nums">
                 <span>
@@ -160,13 +176,11 @@ export function SyllabusView({
               </div>
               <div
                 className={`h-1.5 rounded-full overflow-hidden mt-1.5 ${
-                  isSelected ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800'
+                  isSelected ? 'bg-white/25' : 'bg-white/70 dark:bg-black/25'
                 }`}
               >
                 <div
-                  className={`h-full rounded-full ${
-                    isSelected ? 'bg-emerald-300 dark:bg-white' : 'bg-[#1E3A5F] dark:bg-emerald-500'
-                  }`}
+                  className={`h-full rounded-full ${isSelected ? 'bg-white' : theme.progressBar}`}
                   style={{ width: `${st.completionPct}%` }}
                 />
               </div>
@@ -176,21 +190,27 @@ export function SyllabusView({
       </div>
 
       {/* Subject Header, Filters & Add Chapter */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
-              Class {classLevel} {subject} Chapters
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              Official NEET-UG rationalized syllabus · {subjectStats.totalCount} chapters ·{' '}
-              {formatMinutesCompact(subjectStats.totalMinutes)} studied
-            </p>
+          <div className="flex items-start gap-3">
+            <span
+              className={`w-2.5 h-2.5 rounded-full mt-2 shrink-0 ${activeSubjectTheme.dot}`}
+              aria-hidden="true"
+            />
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
+                Class {classLevel} {subject} Chapters
+              </h2>
+              <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                Official NEET-UG rationalized syllabus · {subjectStats.totalCount} chapters ·{' '}
+                {formatMinutesCompact(subjectStats.totalMinutes)} studied
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-xs font-medium whitespace-nowrap self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-medium whitespace-nowrap self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             Add Chapter
@@ -199,18 +219,18 @@ export function SyllabusView({
 
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#788397] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search chapter or topic..."
               aria-label="Search chapters or topics"
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-[#243958] bg-[#F6F8FB] dark:bg-[#0B1526] text-sm"
             />
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl overflow-x-auto">
+          <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl overflow-x-auto">
             {(['All', 'Not Started', 'In Progress', 'Completed'] as const).map((st) => (
               <button
                 key={st}
@@ -218,8 +238,8 @@ export function SyllabusView({
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   statusFilter === st
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#132033] text-[#23395B] dark:text-white shadow-xs'
+                    : 'text-[#788397] dark:text-slate-400 hover:text-[#253247] dark:hover:text-white'
                 }`}
               >
                 {st}
@@ -230,11 +250,11 @@ export function SyllabusView({
 
         {/* Chapters List */}
         {filteredChapters.length === 0 ? (
-          <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="py-10 text-center text-sm text-[#788397] dark:text-slate-400">
             No chapters match your current filter.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-slate-100 dark:divide-[#20324D]">
             {filteredChapters.map((ch) => {
               const pct = calculateChapterCompletion(ch);
               const chTests = tests.filter(
@@ -244,7 +264,7 @@ export function SyllabusView({
               return (
                 <div
                   key={ch.id}
-                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 px-2 rounded-xl transition-colors"
+                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F6F8FB] dark:hover:bg-[#1B2C44]/40 px-2 rounded-xl transition-colors"
                 >
                   <button
                     type="button"
@@ -252,14 +272,14 @@ export function SyllabusView({
                     className="flex-1 text-left min-w-0 space-y-1"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono text-slate-400 tabular-nums">
+                      <span className="text-xs font-mono text-[#788397] tabular-nums">
                         {String(ch.order).padStart(2, '0')}.
                       </span>
-                      <span className="font-medium text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-medium text-sm sm:text-base text-[#253247] dark:text-slate-100 truncate">
                         {ch.name}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
                       {ch.status} · {ch.difficulty} · {formatMinutesCompact(ch.studyMinutes)} /{' '}
                       {ch.estimatedHours}h est. · {ch.topics.filter((t) => t.completed).length}/
                       {ch.topics.length} topics
@@ -270,14 +290,14 @@ export function SyllabusView({
                   <div className="flex items-center gap-3 shrink-0 justify-between sm:justify-end">
                     <div className="w-28 space-y-1">
                       <div className="flex justify-between text-[11px] font-mono tabular-nums">
-                        <span className="text-slate-500 dark:text-slate-400">Progress</span>
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        <span className="text-[#788397] dark:text-slate-400">Progress</span>
+                        <span className="font-semibold text-[#253247] dark:text-slate-100">
                           {pct}%
                         </span>
                       </div>
-                      <div className="h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div className="h-1.5 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-emerald-600 dark:bg-emerald-400 rounded-full"
+                          className={`h-full ${activeSubjectTheme.progressBar} rounded-full`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -285,7 +305,7 @@ export function SyllabusView({
 
                     <button
                       type="button"
-                      onClick={() => deleteChapter(ch.id)}
+                      onClick={() => setChapterToDelete(ch)}
                       aria-label={`Remove ${ch.name}`}
                       className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                     >
@@ -296,7 +316,7 @@ export function SyllabusView({
                       type="button"
                       onClick={() => onSelectChapterId(ch.id)}
                       aria-label={`Open ${ch.name}`}
-                      className="p-2 rounded-lg text-slate-500 hover:text-[#0F2744] dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="p-2 rounded-lg text-[#788397] hover:text-[#23395B] dark:hover:text-[#7CC09D] hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -311,23 +331,23 @@ export function SyllabusView({
       {/* Add Custom Chapter Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+          <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
                 Add Chapter to Class {classLevel} {subject}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-[#788397] hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleAddChapter} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-medium text-[#788397] dark:text-slate-400 mb-1">
                   Chapter Name
                 </label>
                 <input
@@ -335,13 +355,13 @@ export function SyllabusView({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Experimental Physics Practice"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm"
                   required
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-xs font-medium text-[#788397] dark:text-slate-400 mb-1">
                     Estimated Hours
                   </label>
                   <input
@@ -350,17 +370,17 @@ export function SyllabusView({
                     max="200"
                     value={newEstHours}
                     onChange={(e) => setNewEstHours(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  <label className="block text-xs font-medium text-[#788397] dark:text-slate-400 mb-1">
                     Difficulty
                   </label>
                   <select
                     value={newDifficulty}
                     onChange={(e) => setNewDifficulty(e.target.value as ChapterDifficulty)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm"
                   >
                     <option value="Easy">Easy</option>
                     <option value="Moderate">Moderate</option>
@@ -369,7 +389,7 @@ export function SyllabusView({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-medium text-[#788397] dark:text-slate-400 mb-1">
                   Topics (comma-separated)
                 </label>
                 <textarea
@@ -377,25 +397,67 @@ export function SyllabusView({
                   value={newTopicsText}
                   onChange={(e) => setNewTopicsText(e.target.value)}
                   placeholder="Topic 1, Topic 2, Topic 3"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="px-4 py-2 rounded-xl text-xs font-medium text-[#788397] dark:text-slate-300 hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-xs font-medium"
+                  className="px-4 py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-medium"
                 >
                   Create Chapter
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Chapter Confirmation Modal */}
+      {chapterToDelete && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-chapter-title"
+        >
+          <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl max-w-sm w-full p-5 space-y-4">
+            <h3
+              id="delete-chapter-title"
+              className="font-display text-base font-bold text-[#253247] dark:text-slate-100"
+            >
+              Remove chapter?
+            </h3>
+            <p className="text-xs text-[#788397] dark:text-slate-400">
+              Are you sure you want to remove{' '}
+              <span className="font-semibold text-[#253247] dark:text-slate-200">
+                {chapterToDelete.name}
+              </span>{' '}
+              from Class {chapterToDelete.classLevel} {chapterToDelete.subject}? Its checklist progress and topics will be removed.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setChapterToDelete(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium text-[#253247] dark:text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteChapter}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold"
+              >
+                Remove Chapter
+              </button>
+            </div>
           </div>
         </div>
       )}

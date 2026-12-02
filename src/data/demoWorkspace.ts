@@ -36,19 +36,26 @@ export function buildDemoWorkspace(): WorkspaceSnapshot {
 
   const profile: UserProfile = {
     uid,
+    fullName: 'Aarav Sharma',
     displayName: 'Aarav Sharma (Demo)',
     email: 'demo@neetcompass.local',
+    photoURL: '',
+    age: 17,
+    phone: '',
+    prepClass: 'Class 12',
     prepStartDate: startDate,
     targetYear: 2027,
     dailyStudyGoalHours: 8,
     weeklyStudyGoalHours: 54,
     preferredSessionMinutes: 50,
+    dailyAvailableHours: 9,
     pomodoroFocusMinutes: 50,
     pomodoroShortBreakMinutes: 10,
     pomodoroLongBreakMinutes: 25,
     revisionIntervals: [1, 3, 7, 14, 30],
     theme: 'light',
     notificationsEnabled: true,
+    profileCompleted: true,
   };
 
   const chapters = buildInitialChaptersForUser(uid).map((ch) => {

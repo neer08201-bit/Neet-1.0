@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
-import { Cloud, Download, LogOut, RotateCcw, Save, Upload } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Cloud, Download, LogOut, Monitor, Moon, RotateCcw, Save, Sun, Upload, UserCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ThemePreference } from '../types/neet';
 
-export function SettingsView() {
+interface SettingsViewProps {
+  onEditProfile?: () => void;
+}
+
+export function SettingsView({ onEditProfile }: SettingsViewProps) {
   const {
     mode,
+    firebaseUser,
     profile,
     notifPrefs,
     setNotifPrefs,
     updateProfile,
+    setThemePreference,
     signInWithGoogle,
     signOutWorkspace,
     resetDemoWorkspace,
@@ -28,6 +35,19 @@ export function SettingsView() {
   const [intervalsText, setIntervalsText] = useState(profile.revisionIntervals.join(', '));
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDisplayName(profile.displayName);
+    setPrepStartDate(profile.prepStartDate);
+    setTargetYear(String(profile.targetYear));
+    setDailyGoal(String(profile.dailyStudyGoalHours));
+    setWeeklyGoal(String(profile.weeklyStudyGoalHours));
+    setPrefSession(String(profile.preferredSessionMinutes));
+    setPomoFocus(String(profile.pomodoroFocusMinutes));
+    setPomoShort(String(profile.pomodoroShortBreakMinutes));
+    setPomoLong(String(profile.pomodoroLongBreakMinutes));
+    setIntervalsText(profile.revisionIntervals.join(', '));
+  }, [profile]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,29 +97,55 @@ export function SettingsView() {
     }
   };
 
+  const themeOptions: Array<{ id: ThemePreference; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'light', label: 'Light Mode', icon: Sun },
+    { id: 'dark', label: 'Dark Mode', icon: Moon },
+    { id: 'system', label: 'System Default', icon: Monitor },
+  ];
+
+  const isPasswordProvider = firebaseUser?.providerData.some((p) => p.providerId === 'password');
+
   return (
     <div className="space-y-6 max-w-4xl">
       {/* Account & Sync Mode */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100">
+      <section
+        id="account-settings"
+        className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div className="space-y-1">
+          <h2 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
             Student Account & Sync
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-[#788397] dark:text-slate-400">
             {mode === 'firebase'
-              ? `Signed in via Google (${profile.email}) · Private Firestore cloud sync enabled`
+              ? `Signed in via ${isPasswordProvider ? 'Email & Password' : 'Google'} (${profile.email || firebaseUser?.email || 'Firebase'}) · Private Firestore cloud sync enabled`
               : mode === 'demo'
                 ? 'Active Mode: Demo Account (isolated sample data)'
                 : 'Active Mode: Local Private Workspace (saved in this browser)'}
           </p>
+          {mode === 'firebase' && firebaseUser && (
+            <p className="text-[11px] text-[#548B70] dark:text-[#7CC09D]">
+              {firebaseUser.emailVerified ? 'Email verified' : 'Email verification pending — check inbox or Privacy settings'}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onEditProfile && (
+            <button
+              type="button"
+              onClick={onEditProfile}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium text-[#253247] dark:text-slate-200 hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[#5276A7] dark:text-[#7CC09D]" />
+              Edit Student Profile
+            </button>
+          )}
           {mode !== 'firebase' && (
             <button
               type="button"
               onClick={signInWithGoogle}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-xs font-medium"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-medium"
             >
               <Cloud className="w-4 h-4" />
               Connect Google Sync
@@ -109,7 +155,7 @@ export function SettingsView() {
             <button
               type="button"
               onClick={resetDemoWorkspace}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Demo Data
@@ -118,7 +164,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={signOutWorkspace}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium text-[#253247] dark:text-slate-200"
           >
             <LogOut className="w-3.5 h-3.5" />
             Switch Account
@@ -129,41 +175,41 @@ export function SettingsView() {
       {/* Profile, Goals, Pomodoro & Revision Settings */}
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5"
+        className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-5"
       >
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
-            Preparation Profile & Timer Preferences
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+            Preparation Goals & Timer Preferences
           </h3>
-          {savedMsg && <span className="text-xs text-emerald-700 dark:text-emerald-400">{savedMsg}</span>}
+          {savedMsg && <span className="text-xs font-medium text-[#548B70] dark:text-[#7CC09D]">{savedMsg}</span>}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
-              Student Name
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
+              Display Name
             </label>
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm"
               required
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Preparation Start Date
             </label>
             <input
               type="date"
               value={prepStartDate}
               onChange={(e) => setPrepStartDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Target NEET Year
             </label>
             <input
@@ -172,14 +218,14 @@ export function SettingsView() {
               max="2035"
               value={targetYear}
               onChange={(e) => setTargetYear(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Daily Study Goal (hours)
             </label>
             <input
@@ -189,11 +235,11 @@ export function SettingsView() {
               step="0.5"
               value={dailyGoal}
               onChange={(e) => setDailyGoal(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Weekly Study Goal (hours)
             </label>
             <input
@@ -202,11 +248,11 @@ export function SettingsView() {
               max="112"
               value={weeklyGoal}
               onChange={(e) => setWeeklyGoal(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Preferred Session (minutes)
             </label>
             <input
@@ -215,14 +261,14 @@ export function SettingsView() {
               max="180"
               value={prefSession}
               onChange={(e) => setPrefSession(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Pomodoro Focus (min)
             </label>
             <input
@@ -231,11 +277,11 @@ export function SettingsView() {
               max="120"
               value={pomoFocus}
               onChange={(e) => setPomoFocus(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Short Break (min)
             </label>
             <input
@@ -244,11 +290,11 @@ export function SettingsView() {
               max="30"
               value={pomoShort}
               onChange={(e) => setPomoShort(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Long Break (min)
             </label>
             <input
@@ -257,47 +303,54 @@ export function SettingsView() {
               max="60"
               value={pomoLong}
               onChange={(e) => setPomoLong(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
           <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
               Spaced Revision Intervals (comma-separated days)
             </label>
             <input
               type="text"
               value={intervalsText}
               onChange={(e) => setIntervalsText(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-sm font-mono"
             />
           </div>
-          <div>
-            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1">Theme</label>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl w-fit">
-              {(['light', 'dark'] as const).map((th) => (
-                <button
-                  key={th}
-                  type="button"
-                  onClick={() => updateProfile({ theme: th })}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold capitalize ${
-                    profile.theme === th
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}
-                >
-                  {th} Mode
-                </button>
-              ))}
+          <div id="theme-settings">
+            <label className="block text-xs text-[#788397] dark:text-slate-400 mb-1">
+              Theme Appearance
+            </label>
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl w-fit">
+              {themeOptions.map((th) => {
+                const Icon = th.icon;
+                const active = profile.theme === th.id;
+                return (
+                  <button
+                    key={th.id}
+                    type="button"
+                    onClick={() => void setThemePreference(th.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-white dark:bg-[#132033] text-[#23395B] dark:text-white shadow-xs'
+                        : 'text-[#788397] dark:text-slate-400 hover:text-[#253247] dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {th.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
 
         <button
           type="submit"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-sm font-medium"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-sm font-medium"
         >
           <Save className="w-4 h-4" />
           Save Preferences
@@ -305,13 +358,16 @@ export function SettingsView() {
       </form>
 
       {/* Notification Preferences */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section
+        id="notifications-settings"
+        className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4"
+      >
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
               Reminders & Notifications
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#788397] dark:text-slate-400">
               Control in-app reminders shown in the top notification menu
             </p>
           </div>
@@ -320,13 +376,13 @@ export function SettingsView() {
               type="checkbox"
               checked={profile.notificationsEnabled}
               onChange={(e) => updateProfile({ notificationsEnabled: e.target.checked })}
-              className="w-4 h-4 rounded text-emerald-600"
+              className="w-4 h-4 rounded text-[#548B70]"
             />
             Enable Reminders
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-[#20324D]">
           {[
             { key: 'dailyGoal' as const, label: 'Daily study-hour goal reminders' },
             { key: 'revisions' as const, label: 'Upcoming & overdue revision alerts' },
@@ -336,14 +392,14 @@ export function SettingsView() {
           ].map((item) => (
             <label
               key={item.key}
-              className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer py-1"
+              className="flex items-center gap-2.5 text-xs text-[#253247] dark:text-slate-300 cursor-pointer py-1"
             >
               <input
                 type="checkbox"
                 checked={notifPrefs[item.key]}
                 disabled={!profile.notificationsEnabled}
                 onChange={(e) => setNotifPrefs({ ...notifPrefs, [item.key]: e.target.checked })}
-                className="w-4 h-4 rounded text-emerald-600"
+                className="w-4 h-4 rounded text-[#548B70]"
               />
               {item.label}
             </label>
@@ -352,12 +408,12 @@ export function SettingsView() {
       </section>
 
       {/* Backup & Restore */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
         <div>
-          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
             Data Export, Backup & Restore
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-[#788397] dark:text-slate-400">
             Download a complete JSON snapshot of your syllabus, tasks, timer sessions, tests, mistakes, and resources.
           </p>
         </div>
@@ -367,13 +423,13 @@ export function SettingsView() {
           <button
             type="button"
             onClick={handleExport}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F2744] dark:bg-emerald-600 text-white text-xs font-medium"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-medium"
           >
             <Download className="w-4 h-4" />
             Export JSON Backup
           </button>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium cursor-pointer hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]">
             <Upload className="w-4 h-4" />
             Restore from JSON Backup
             <input type="file" accept=".json,application/json" onChange={handleImport} className="hidden" />
