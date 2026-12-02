@@ -30,7 +30,7 @@ jobs:
           echo "Android SDK ready at $ANDROID_HOME"
 
       - name: Create release signing key
-        working-directory: android
+        working-directory: android/app
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ZOON_KEYSTORE_PASSWORD }}
         run: |
