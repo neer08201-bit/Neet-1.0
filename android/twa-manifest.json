@@ -1,8 +1,8 @@
 {
   "packageId": "io.github.neer08201_bit.twa",
   "host": "neer08201-bit.github.io",
-  "name": "Zoon 2.0",
-  "launcherName": "Zoon",
+  "name": "NEET TRACKER",
+  "launcherName": "NEET TRACKER",
   "display": "standalone",
   "themeColor": "#23395B",
   "themeColorDark": "#000000",
@@ -20,8 +20,8 @@
     "path": "/home/ubuntu/apk-build/zoon-android/android.keystore",
     "alias": "android"
   },
-  "appVersionName": "1",
-  "appVersionCode": 1,
+  "appVersionName": "2.0.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://neer08201-bit.github.io/Neet-1.0/manifest.webmanifest",
@@ -43,5 +43,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1"
+  "appVersion": "2.0.0"
 }

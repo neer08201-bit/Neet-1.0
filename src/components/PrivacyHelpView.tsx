@@ -32,7 +32,7 @@ export function PrivacyView({ onNavigate }: PrivacyHelpProps) {
               Privacy & Data Security
             </h2>
             <p className="text-xs text-[#788397] dark:text-[#93A4BC]">
-              How Zoon isolates and protects your study workspace
+              How NEET TRACKER isolates and protects your study workspace
             </p>
           </div>
         </div>
@@ -142,7 +142,7 @@ export function HelpSupportView({ onNavigate }: PrivacyHelpProps) {
               Help & Study Workflow Guide
             </h2>
             <p className="text-xs text-[#788397] dark:text-[#93A4BC]">
-              Quick answers for managing your Zoon workspace
+              Quick answers for managing your NEET TRACKER workspace
             </p>
           </div>
         </div>

@@ -66,7 +66,7 @@ function WorkspaceRouter() {
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-2 border-[#23395B] dark:border-[#7CC09D] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm text-[#788397] dark:text-[#93A4BC]">
-            Syncing your Zoon workspace...
+            Syncing your NEET TRACKER workspace...
           </p>
         </div>
       </div>

@@ -23,7 +23,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error) {
-    console.error('Zoon ErrorBoundary caught:', error);
+    console.error('NEET TRACKER ErrorBoundary caught:', error);
   }
 
   render() {

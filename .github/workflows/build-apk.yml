@@ -1,4 +1,4 @@
-name: Build and publish Zoon APK
+name: Build and publish NEET TRACKER APK
 
 on:
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
             -validity 10000 \
             -storepass "$KEYSTORE_PASSWORD" \
             -keypass "$KEYSTORE_PASSWORD" \
-            -dname "CN=Zoon App, OU=Mobile, O=Zoon, C=IN"
+            -dname "CN=NEET TRACKER App, OU=Mobile, O=NEET TRACKER, C=IN"
 
       - name: Build signed APK
         working-directory: android
@@ -57,16 +57,16 @@ jobs:
           ./gradlew --no-daemon clean assembleRelease
 
       - name: Prepare release APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk Zoon-2.0.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk NEET-TRACKER.apk
 
       - name: Publish APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: zoon-v2.0.0
-          name: Zoon 2.0 APK
+          tag_name: neet-tracker-v2.0.0
+          name: NEET TRACKER APK
           body: |
-            Installable Android APK for Zoon 2.0.
+            Installable Android APK for NEET TRACKER.
 
             App URL: https://neer08201-bit.github.io/Neet-1.0/
-          files: Zoon-2.0.apk
+          files: NEET-TRACKER.apk
           make_latest: true
