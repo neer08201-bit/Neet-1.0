@@ -12,6 +12,7 @@ export function RevisionView() {
     profile,
     chapters,
     revisions,
+    updateProfile,
     scheduleRevisionsForChapter,
     completeRevision,
     rescheduleRevision,
@@ -116,9 +117,20 @@ export function RevisionView() {
             <h2 className="font-display text-lg font-bold text-[#253247] dark:text-slate-100">
               Schedule Spaced Revisions
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Intervals: Day {profile.revisionIntervals.join(', Day ')} (customizable in Settings)
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Intervals: Day {profile.revisionIntervals.join(', Day ')}
+              </p>
+              {profile.revisionIntervals.join(',') !== '1,3,7,15,30' && (
+                <button
+                  type="button"
+                  onClick={() => void updateProfile({ revisionIntervals: [1, 3, 7, 15, 30] })}
+                  className="text-[11px] font-medium text-[#5276A7] dark:text-[#7CC09D] hover:underline"
+                >
+                  Use 1, 3, 7, 15, 30d
+                </button>
+              )}
+            </div>
           </div>
 
           <form onSubmit={handleSchedule} className="space-y-3">

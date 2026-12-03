@@ -5,12 +5,16 @@ import {
   Calendar,
   CheckCircle2,
   Circle,
+  Edit3,
   Plus,
+  Target,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
 import {
+  BroadSubject,
   ClassLevel,
+  DailySubjectTargets,
   StudyTask,
   SubjectName,
   TaskPriority,
@@ -23,6 +27,7 @@ import {
   calculateDailyComparison,
   calculateFeasibility,
   formatMinutesCompact,
+  getBroadSubject,
   toLocalDateStr,
 } from '../utils/calculations';
 import { validateTaskInput } from '../utils/validation';
@@ -55,10 +60,42 @@ export function MyDayView() {
     deleteTask,
     rescheduleTask,
     moveOverdueTasksToBacklog,
+    mcqLogs,
+    addMcqLog,
+    deleteMcqLog,
+    subjectTargets,
+    updateSubjectTargets,
   } = useApp();
 
   const todayStr = toLocalDateStr();
   const [selectedDate, setSelectedDate] = useState(todayStr);
+
+  // Daily Subject Targets editor state
+  const [editingTargets, setEditingTargets] = useState(false);
+  const [targetsDraft, setTargetsDraft] = useState<DailySubjectTargets>(subjectTargets);
+  React.useEffect(() => {
+    setTargetsDraft(subjectTargets);
+  }, [subjectTargets]);
+
+  // Daily MCQ Tracker form state
+  const [mcqSubject, setMcqSubject] = useState<SubjectName>('Physics');
+  const mcqChapterOptions = useMemo(
+    () =>
+      chapters
+        .filter((c) => c.subject === mcqSubject)
+        .sort((a, b) => a.classLevel.localeCompare(b.classLevel) || a.order - b.order),
+    [chapters, mcqSubject]
+  );
+  const [mcqChapterId, setMcqChapterId] = useState<string>(mcqChapterOptions[0]?.id || '');
+  React.useEffect(() => {
+    if (mcqChapterOptions.length > 0 && !mcqChapterOptions.some((c) => c.id === mcqChapterId)) {
+      setMcqChapterId(mcqChapterOptions[0].id);
+    }
+  }, [mcqChapterOptions, mcqChapterId]);
+  const [mcqAttempted, setMcqAttempted] = useState('30');
+  const [mcqCorrect, setMcqCorrect] = useState('25');
+  const [mcqNotes, setMcqNotes] = useState('');
+  const [mcqError, setMcqError] = useState<string | null>(null);
   const [availableHours, setAvailableHours] = useState(String(profile.dailyStudyGoalHours));
   const [breakMinutes, setBreakMinutes] = useState('45');
 
@@ -217,6 +254,71 @@ export function MyDayView() {
         await rescheduleTask(task.id, bucket.date);
       }
     }
+  };
+
+  const selectedDateMcqs = useMemo(
+    () => mcqLogs.filter((m) => m.date === selectedDate),
+    [mcqLogs, selectedDate]
+  );
+  const totalMcqAttempted = selectedDateMcqs.reduce((acc, m) => acc + m.attempted, 0);
+  const totalMcqCorrect = selectedDateMcqs.reduce((acc, m) => acc + m.correct, 0);
+  const totalMcqIncorrect = selectedDateMcqs.reduce((acc, m) => acc + m.incorrect, 0);
+  const totalMcqAcc =
+    totalMcqAttempted > 0 ? Math.round((totalMcqCorrect / totalMcqAttempted) * 100) : 0;
+
+  const subjectTargetStatus = useMemo(() => {
+    const minsMap: Record<BroadSubject, number> = { Physics: 0, Chemistry: 0, Biology: 0 };
+    const mcqMap: Record<BroadSubject, number> = { Physics: 0, Chemistry: 0, Biology: 0 };
+    for (const s of sessions) {
+      if (s.date === selectedDate) {
+        minsMap[getBroadSubject(s.subject)] += Math.round(s.durationSeconds / 60);
+      }
+    }
+    for (const m of selectedDateMcqs) {
+      mcqMap[getBroadSubject(m.subject)] += m.attempted;
+    }
+    return (['Physics', 'Chemistry', 'Biology'] as BroadSubject[]).map((subj) => {
+      const target = subjectTargets[subj];
+      return {
+        subject: subj,
+        doneMins: minsMap[subj],
+        targetMins: target.targetMinutes,
+        doneMcqs: mcqMap[subj],
+        targetMcqs: target.targetMcqs,
+      };
+    });
+  }, [sessions, selectedDate, selectedDateMcqs, subjectTargets]);
+
+  const handleLogMcq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const att = Math.round(Number(mcqAttempted) || 0);
+    const cor = Math.round(Number(mcqCorrect) || 0);
+    if (att < 1) {
+      setMcqError('Enter at least 1 attempted MCQ.');
+      return;
+    }
+    if (cor < 0 || cor > att) {
+      setMcqError('Correct answers must be between 0 and total attempted.');
+      return;
+    }
+    setMcqError(null);
+    const ch = mcqChapterOptions.find((c) => c.id === mcqChapterId);
+    await addMcqLog({
+      date: selectedDate,
+      subject: mcqSubject,
+      chapterId: ch?.id || '',
+      chapterName: ch?.name || `${mcqSubject} Mixed`,
+      attempted: att,
+      correct: cor,
+      notes: mcqNotes,
+    });
+    setMcqNotes('');
+  };
+
+  const handleSaveTargets = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateSubjectTargets(targetsDraft);
+    setEditingTargets(false);
   };
 
   return (
@@ -734,6 +836,274 @@ export function MyDayView() {
             )}
           </section>
         </div>
+      </div>
+
+      {/* Daily Subject Targets & Daily MCQ Tracker */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Daily Subject Targets */}
+        <section className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-[#548B70] dark:text-[#7CC09D]" />
+              <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Daily Subject Targets
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingTargets((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#5276A7] dark:text-[#7CC09D] hover:underline"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              {editingTargets ? 'Cancel' : 'Edit Targets'}
+            </button>
+          </div>
+
+          {editingTargets ? (
+            <form onSubmit={handleSaveTargets} className="space-y-3">
+              {(['Physics', 'Chemistry', 'Biology'] as BroadSubject[]).map((subj) => (
+                <div
+                  key={subj}
+                  className="p-3 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/80 dark:border-[#243958] space-y-2"
+                >
+                  <p className="text-xs font-semibold text-[#253247] dark:text-slate-100">{subj}</p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                        Target Minutes
+                      </label>
+                      <input
+                        type="number"
+                        min="10"
+                        max="600"
+                        step="10"
+                        value={targetsDraft[subj].targetMinutes}
+                        onChange={(e) =>
+                          setTargetsDraft((prev) => ({
+                            ...prev,
+                            [subj]: {
+                              ...prev[subj],
+                              targetMinutes: Math.max(10, Number(e.target.value) || 60),
+                            },
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#132033] text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                        Target MCQs
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="500"
+                        step="5"
+                        value={targetsDraft[subj].targetMcqs}
+                        onChange={(e) =>
+                          setTargetsDraft((prev) => ({
+                            ...prev,
+                            [subj]: {
+                              ...prev[subj],
+                              targetMcqs: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#132033] text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button
+                type="submit"
+                className="w-full py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-semibold"
+              >
+                Save Daily Targets
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-3">
+              {subjectTargetStatus.map((row) => {
+                const st = getSubjectTheme(row.subject === 'Biology' ? 'Botany' : row.subject);
+                const timePct =
+                  row.targetMins > 0 ? Math.min(100, Math.round((row.doneMins / row.targetMins) * 100)) : 100;
+                const mcqPct =
+                  row.targetMcqs > 0 ? Math.min(100, Math.round((row.doneMcqs / row.targetMcqs) * 100)) : 100;
+                return (
+                  <div
+                    key={row.subject}
+                    className={`p-3.5 rounded-xl ${st.cardBg} border ${st.border} space-y-2`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#253247] dark:text-slate-100">
+                      <span className="flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${st.dot}`} aria-hidden="true" />
+                        {row.subject}
+                      </span>
+                      <span className="font-mono tabular-nums text-[11px] text-[#788397] dark:text-slate-300">
+                        {timePct >= 100 && mcqPct >= 100 ? 'Completed' : 'In Progress'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-[11px] tabular-nums">
+                      <div>
+                        <div className="flex justify-between text-[#788397] dark:text-slate-400 mb-1">
+                          <span>Study</span>
+                          <span className="font-mono text-[#253247] dark:text-slate-200">
+                            {row.doneMins}/{row.targetMins}m
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
+                          <div className={`h-full ${st.progressBar}`} style={{ width: `${timePct}%` }} />
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[#788397] dark:text-slate-400 mb-1">
+                          <span>MCQs</span>
+                          <span className="font-mono text-[#253247] dark:text-slate-200">
+                            {row.doneMcqs}/{row.targetMcqs}
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
+                          <div className={`h-full ${st.progressBar}`} style={{ width: `${mcqPct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Daily MCQ Tracker */}
+        <section className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Daily MCQ Tracker ({selectedDate === todayStr ? 'Today' : selectedDate})
+              </h3>
+              <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                Attempted: <span className="font-mono font-semibold text-[#253247] dark:text-slate-200">{totalMcqAttempted}</span> ·{' '}
+                Correct: <span className="font-mono font-semibold text-[#548B70] dark:text-[#7CC09D]">{totalMcqCorrect}</span> ·{' '}
+                Incorrect: <span className="font-mono font-semibold text-rose-600 dark:text-rose-400">{totalMcqIncorrect}</span> ·{' '}
+                Accuracy: <span className="font-mono font-semibold text-[#23395B] dark:text-[#8FB3DF]">{totalMcqAcc}%</span>
+              </p>
+            </div>
+          </div>
+
+          {mcqError && <p className="text-xs text-rose-600 dark:text-rose-400">{mcqError}</p>}
+
+          <form onSubmit={handleLogMcq} className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+            <div className="col-span-1 sm:col-span-3">
+              <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                Subject
+              </label>
+              <select
+                value={mcqSubject}
+                onChange={(e) => setMcqSubject(e.target.value as SubjectName)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs"
+              >
+                {SUBJECTS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-1 sm:col-span-4">
+              <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                Chapter
+              </label>
+              <select
+                value={mcqChapterId}
+                onChange={(e) => setMcqChapterId(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs"
+              >
+                {mcqChapterOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-span-1 sm:col-span-2">
+              <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                Attempted
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="1000"
+                value={mcqAttempted}
+                onChange={(e) => setMcqAttempted(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
+                required
+              />
+            </div>
+            <div className="col-span-1 sm:col-span-2">
+              <label className="block text-[11px] text-[#788397] dark:text-slate-400 mb-1">
+                Correct
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="1000"
+                value={mcqCorrect}
+                onChange={(e) => setMcqCorrect(e.target.value)}
+                className="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
+                required
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <button
+                type="submit"
+                aria-label="Log MCQ practice"
+                className="w-full py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-semibold flex items-center justify-center"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+
+          {selectedDateMcqs.length === 0 ? (
+            <p className="text-xs text-[#788397] dark:text-slate-400 py-3 text-center">
+              No MCQ sets logged for {selectedDate} yet. Log your daily question practice above.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-[#20324D]">
+              {selectedDateMcqs.map((m) => {
+                const st = getSubjectTheme(m.subject);
+                const acc = Math.round((m.correct / Math.max(1, m.attempted)) * 100);
+                return (
+                  <div key={m.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#253247] dark:text-slate-100 truncate">
+                          {m.chapterName}
+                        </p>
+                        <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                          <span className={st.accentText}>{m.subject}</span> · {m.attempted} attempted · {m.correct} correct · {m.incorrect} incorrect ·{' '}
+                          <span className="font-mono font-semibold text-[#23395B] dark:text-[#8FB3DF]">
+                            {acc}% acc
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteMcqLog(m.id)}
+                      aria-label={`Delete MCQ log for ${m.chapterName}`}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
 
       {/* Daily Comparison Table */}

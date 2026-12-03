@@ -33,12 +33,21 @@ const ACTIVITIES: TaskType[] = [
 type PomodoroPhase = 'study' | 'short-break' | 'long-break';
 
 export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
-  const { profile, chapters, sessions, logStudySession, notifPrefs, notificationPermission } =
-    useApp();
+  const {
+    profile,
+    chapters,
+    sessions,
+    logStudySession,
+    notifPrefs,
+    notificationPermission,
+    focusBreakSecondsToday,
+    addFocusBreakSeconds,
+  } = useApp();
 
   const [mode, setMode] = useState<TimerMode>('pomodoro');
   const [pomodoroPhase, setPomodoroPhase] = useState<PomodoroPhase>('study');
   const [customMinutes, setCustomMinutes] = useState<number>(profile.preferredSessionMinutes || 50);
+  const [focusPresetMinutes, setFocusPresetMinutes] = useState<number>(profile.pomodoroFocusMinutes || 50);
 
   // Pre-session selection
   const [classLevel, setClassLevel] = useState<ClassLevel>(preselectedChapter?.classLevel || '11');
@@ -88,14 +97,24 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
   const targetPhaseSeconds = useMemo(() => {
     if (mode === 'stopwatch') return 0;
     if (mode === 'countdown') return Math.max(5, customMinutes) * 60;
-    if (pomodoroPhase === 'study') return profile.pomodoroFocusMinutes * 60;
+    if (pomodoroPhase === 'study') return focusPresetMinutes * 60;
     if (pomodoroPhase === 'short-break') return profile.pomodoroShortBreakMinutes * 60;
     return profile.pomodoroLongBreakMinutes * 60;
-  }, [mode, customMinutes, pomodoroPhase, profile]);
+  }, [mode, customMinutes, pomodoroPhase, focusPresetMinutes, profile]);
+
+  const pendingBreakSecsRef = useRef(0);
+
+  const flushBreakSeconds = () => {
+    if (pendingBreakSecsRef.current > 0) {
+      addFocusBreakSeconds(pendingBreakSecsRef.current);
+      pendingBreakSecsRef.current = 0;
+    }
+  };
 
   useEffect(() => {
     if (!isRunning) {
       lastTickRef.current = null;
+      flushBreakSeconds();
       return;
     }
     lastTickRef.current = Date.now();
@@ -109,11 +128,20 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
       setPhaseElapsedSeconds((p) => p + deltaSec);
       if (mode !== 'pomodoro' || pomodoroPhase === 'study') {
         setActiveStudySeconds((s) => s + deltaSec);
+      } else {
+        pendingBreakSecsRef.current += deltaSec;
+        if (pendingBreakSecsRef.current >= 10) {
+          addFocusBreakSeconds(pendingBreakSecsRef.current);
+          pendingBreakSecsRef.current = 0;
+        }
       }
     }, 500);
 
-    return () => window.clearInterval(interval);
-  }, [isRunning, mode, pomodoroPhase]);
+    return () => {
+      window.clearInterval(interval);
+      flushBreakSeconds();
+    };
+  }, [isRunning, mode, pomodoroPhase, addFocusBreakSeconds]);
 
   // Stop countdown when target reached and fire push notification if enabled
   useEffect(() => {
@@ -224,7 +252,23 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
   const todaySessions = sessions
     .filter((s) => s.date === todayStr)
     .sort((a, b) => b.endTime.localeCompare(a.endTime));
+  const todayFocusMinutes = todaySessions.reduce(
+    (acc, s) => acc + Math.round(s.durationSeconds / 60),
+    0
+  );
+  const todayAvgSessionMinutes =
+    todaySessions.length > 0 ? Math.round(todayFocusMinutes / todaySessions.length) : 0;
+  const todayBreakMinutes = Math.round(focusBreakSecondsToday / 60);
   const activeSubjectTheme = getSubjectTheme(activeChapter?.subject || subject);
+
+  const handleSelectPresetMinutes = (mins: number) => {
+    if (isRunning) return;
+    setFocusPresetMinutes(mins);
+    setCustomMinutes(mins);
+    setPomodoroPhase('study');
+    setPhaseElapsedSeconds(0);
+    if (mode === 'stopwatch') setMode('pomodoro');
+  };
 
   return (
     <div className="space-y-6">
@@ -282,7 +326,7 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
             {mode === 'pomodoro' && (
               <div className="flex items-center gap-1.5">
                 {([
-                  { id: 'study', label: `Focus (${profile.pomodoroFocusMinutes}m)` },
+                  { id: 'study', label: `Focus (${focusPresetMinutes}m)` },
                   { id: 'short-break', label: `Short (${profile.pomodoroShortBreakMinutes}m)` },
                   { id: 'long-break', label: `Long (${profile.pomodoroLongBreakMinutes}m)` },
                 ] as Array<{ id: PomodoroPhase; label: string }>).map((p) => (
@@ -301,6 +345,34 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* 25 / 50 / 90m Quick Focus Room Presets */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#788397] dark:text-slate-400 font-medium">Focus Block Presets:</span>
+            <div className="flex items-center gap-1.5">
+              {[25, 50, 90].map((mins) => {
+                const isSelected =
+                  mode !== 'stopwatch' &&
+                  ((mode === 'pomodoro' && pomodoroPhase === 'study' && focusPresetMinutes === mins) ||
+                    (mode === 'countdown' && customMinutes === mins));
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => handleSelectPresetMinutes(mins)}
+                    className={`px-3 py-1 rounded-lg font-mono font-semibold border transition-colors disabled:opacity-50 ${
+                      isSelected
+                        ? 'bg-[#23395B] text-white border-[#23395B] dark:bg-[#548B70] dark:border-[#548B70]'
+                        : 'border-slate-200 dark:border-[#243958] text-[#253247] dark:text-slate-300 hover:bg-[#F6F8FB] dark:hover:bg-[#1B2C44]'
+                    }`}
+                  >
+                    {mins}m
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Digital Clock Display */}
@@ -499,6 +571,27 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
         </section>
       </div>
 
+      {/* Focus Room Statistics Strip */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        {[
+          { label: 'Focus Time Today', value: formatMinutesCompact(todayFocusMinutes), sub: `${todaySessions.length} completed blocks` },
+          { label: 'Break Tracked Today', value: formatMinutesCompact(todayBreakMinutes), sub: 'Pomodoro breaks' },
+          { label: 'Avg Session Length', value: formatMinutesCompact(todayAvgSessionMinutes), sub: 'Today average' },
+          { label: 'All-Time Sessions', value: `${sessions.length}`, sub: 'Logged study blocks' },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4"
+          >
+            <p className="text-xs text-[#788397] dark:text-slate-400">{stat.label}</p>
+            <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+              {stat.value}
+            </p>
+            <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5">{stat.sub}</p>
+          </div>
+        ))}
+      </section>
+
       {/* Today's Session Log */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-3">
         <div className="flex items-center justify-between">
@@ -507,9 +600,7 @@ export function FocusTimerView({ preselectedChapter }: FocusTimerViewProps) {
           </h3>
           <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
             Total:{' '}
-            {formatMinutesCompact(
-              todaySessions.reduce((acc, s) => acc + Math.round(s.durationSeconds / 60), 0)
-            )}
+            {formatMinutesCompact(todayFocusMinutes)}
           </span>
         </div>
 

@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Lightbulb } from 'lucide-react';
+import { Activity, ArrowRight, BarChart3, Calendar, Lightbulb, TrendingUp } from 'lucide-react';
 import { ClassLevel, NavPage, SubjectName } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import {
   addDays,
+  buildStudyHeatmapData,
+  calculatePreparationIntelligence,
+  calculateSubjectBalance,
   calculateSyllabusProgress,
   calculateTestAccuracy,
   calculateTestPercentage,
+  calculateWeeklyReport,
   generateSmartRecommendations,
   getRecentMonthBuckets,
   toLocalDateStr,
@@ -22,7 +26,7 @@ interface ProgressViewProps {
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
 export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
-  const { chapters, tasks, sessions, revisions, tests, mistakes } = useApp();
+  const { profile, chapters, tasks, sessions, revisions, tests, mistakes, mcqLogs } = useApp();
   const todayStr = toLocalDateStr();
   const [studyWindow, setStudyWindow] = useState<'daily' | 'weekly' | 'monthly'>('daily');
 
@@ -158,6 +162,42 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
     [todayStr, chapters, tasks, sessions, revisions, tests, mistakes]
   );
 
+  const heatmap = useMemo(
+    () => buildStudyHeatmapData(sessions, todayStr, 18),
+    [sessions, todayStr]
+  );
+
+  const subjectBalance = useMemo(
+    () => calculateSubjectBalance(sessions, chapters),
+    [sessions, chapters]
+  );
+
+  const weeklyReport = useMemo(
+    () =>
+      calculateWeeklyReport({
+        todayStr,
+        sessions,
+        chapters,
+        tasks,
+        revisions,
+        mcqLogs,
+      }),
+    [todayStr, sessions, chapters, tasks, revisions, mcqLogs]
+  );
+
+  const intelligence = useMemo(
+    () =>
+      calculatePreparationIntelligence({
+        todayStr,
+        chapters,
+        sessions,
+        revisions,
+        tests,
+        mistakes,
+      }),
+    [todayStr, chapters, sessions, revisions, tests, mistakes]
+  );
+
   return (
     <div className="space-y-6">
       {/* Total Preparation Statistics */}
@@ -183,6 +223,339 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
             <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">{stat.sub}</p>
           </div>
         ))}
+      </section>
+
+      {/* Study Consistency Heatmap (GitHub-style Activity Calendar) */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#548B70] dark:text-[#7CC09D]" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Study Activity Heatmap (Last 18 Weeks)
+              </h2>
+              <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
+                {heatmap.activeDays} active days out of {heatmap.totalDays} ({heatmap.consistencyPct}% consistency) · {heatmap.totalHours}h logged
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-[#788397] dark:text-slate-400">
+            <span>Less</span>
+            {[0, 1, 2, 3, 4].map((lvl) => (
+              <span
+                key={lvl}
+                className={`w-3 h-3 rounded-xs ${
+                  lvl === 0
+                    ? 'bg-slate-100 dark:bg-[#1B2C44]'
+                    : lvl === 1
+                      ? 'bg-[#C9E4D5] dark:bg-[#1E4032]'
+                      : lvl === 2
+                        ? 'bg-[#8EC6A8] dark:bg-[#2E6B51]'
+                        : lvl === 3
+                          ? 'bg-[#548B70] dark:bg-[#499D77]'
+                          : 'bg-[#23395B] dark:bg-[#7CC09D]'
+                }`}
+              />
+            ))}
+            <span>More</span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto pb-1">
+          <div className="inline-flex gap-1.5 min-w-max">
+            <div className="grid grid-rows-7 gap-1.5 pr-1 text-[10px] text-[#788397] dark:text-slate-400 leading-none items-center">
+              <span>Mon</span>
+              <span />
+              <span>Wed</span>
+              <span />
+              <span>Fri</span>
+              <span />
+              <span>Sun</span>
+            </div>
+            {heatmap.weeks.map((col, wIdx) => (
+              <div key={wIdx} className="grid grid-rows-7 gap-1.5">
+                {col.map((cell) => {
+                  const colorCls = cell.inFuture
+                    ? 'bg-transparent border border-dashed border-slate-200/60 dark:border-[#20324D]/60'
+                    : cell.level === 0
+                      ? 'bg-slate-100 dark:bg-[#1B2C44]'
+                      : cell.level === 1
+                        ? 'bg-[#C9E4D5] dark:bg-[#1E4032]'
+                        : cell.level === 2
+                          ? 'bg-[#8EC6A8] dark:bg-[#2E6B51]'
+                          : cell.level === 3
+                            ? 'bg-[#548B70] dark:bg-[#499D77]'
+                            : 'bg-[#23395B] dark:bg-[#7CC09D]';
+                  return (
+                    <div
+                      key={cell.date}
+                      title={
+                        cell.inFuture
+                          ? `${cell.date} (upcoming)`
+                          : `${cell.date}: ${cell.hours}h (${cell.minutes} mins)`
+                      }
+                      aria-label={`${cell.date}: ${cell.hours} hours studied`}
+                      className={`w-3.5 h-3.5 rounded-xs ${colorCls}`}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Subject Balance & Weekly Performance Report */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Subject Balance */}
+        <section className="lg:col-span-6 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[#23395B] dark:text-[#8FB3DF]" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Subject Study Time Balance
+              </h2>
+              <p className="text-xs text-[#788397] dark:text-slate-400">
+                Distribution across Physics, Chemistry, and Biology (Botany + Zoology)
+              </p>
+            </div>
+          </div>
+
+          <div className="h-3.5 w-full rounded-full overflow-hidden bg-slate-100 dark:bg-[#1B2C44] flex">
+            {subjectBalance.map((b) => {
+              const barCls =
+                b.subject === 'Physics'
+                  ? 'bg-[#23395B] dark:bg-[#6A94CC]'
+                  : b.subject === 'Chemistry'
+                    ? 'bg-[#C4823B] dark:bg-[#D99B52]'
+                    : 'bg-[#548B70] dark:bg-[#7CC09D]';
+              return (
+                <div
+                  key={b.subject}
+                  style={{ width: `${b.sharePct}%` }}
+                  title={`${b.subject}: ${b.hours}h (${b.sharePct}%)`}
+                  className={`h-full ${barCls} transition-all duration-300`}
+                />
+              );
+            })}
+          </div>
+
+          <div className="space-y-3">
+            {subjectBalance.map((b) => {
+              const theme = getSubjectTheme(b.subject === 'Biology' ? 'Botany' : b.subject);
+              return (
+                <div
+                  key={b.subject}
+                  className="p-3 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className={`w-2.5 h-2.5 rounded-full ${theme.dot}`} aria-hidden="true" />
+                    <div>
+                      <p className="text-sm font-semibold text-[#253247] dark:text-slate-100">
+                        {b.subject}
+                      </p>
+                      <p className="text-[11px] text-[#788397] dark:text-slate-400 tabular-nums">
+                        {b.completedCount}/{b.totalCount} chapters done ({b.completionPct}%)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right font-mono tabular-nums">
+                    <p className="text-sm font-bold text-[#253247] dark:text-slate-100">
+                      {b.hours}h ({b.sharePct}%)
+                    </p>
+                    <p className="text-[11px] text-[#788397] dark:text-slate-400">
+                      {b.subject === 'Biology' ? 'NEET weight: 50%' : 'NEET weight: 25%'}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Weekly Performance Report */}
+        <section className="lg:col-span-6 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[#548B70] dark:text-[#7CC09D]" />
+              <div>
+                <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                  Weekly Performance Report
+                </h2>
+                <p className="text-xs text-[#788397] dark:text-slate-400">
+                  Last 7 days vs previous week ({profile.weeklyStudyGoalHours}h weekly goal)
+                </p>
+              </div>
+            </div>
+            <span
+              className={`text-xs font-mono font-semibold tabular-nums ${
+                weeklyReport.studyHoursDelta >= 0
+                  ? 'text-[#548B70] dark:text-[#7CC09D]'
+                  : 'text-amber-700 dark:text-amber-400'
+              }`}
+            >
+              {weeklyReport.studyHoursDelta >= 0 ? '+' : ''}
+              {weeklyReport.studyHoursDelta}h vs prev wk
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {[
+              {
+                label: 'Weekly Hours',
+                value: `${weeklyReport.weekStudyHours}h`,
+                sub: `${Math.min(100, Math.round((weeklyReport.weekStudyHours / Math.max(1, profile.weeklyStudyGoalHours)) * 100))}% of goal`,
+              },
+              {
+                label: 'Chapters Touched',
+                value: `${weeklyReport.chaptersProgressedThisWeek}`,
+                sub: `${weeklyReport.chaptersCompletedThisWeek} marked completed`,
+              },
+              {
+                label: 'MCQs Practised',
+                value: `${weeklyReport.mcqsAttempted}`,
+                sub:
+                  weeklyReport.mcqsAttempted > 0 && weeklyReport.mcqsCorrect > 0
+                    ? `${weeklyReport.mcqAccuracyPct}% accuracy`
+                    : 'Log Daily MCQs in My Day',
+              },
+              {
+                label: 'Tasks Done',
+                value: `${weeklyReport.tasksCompleted}`,
+                sub: 'Completed this week',
+              },
+              {
+                label: 'Revisions Done',
+                value: `${weeklyReport.revisionsCompleted}`,
+                sub: 'Spaced repetition',
+              },
+              {
+                label: 'Prev Week Hours',
+                value: `${weeklyReport.prevWeekStudyHours}h`,
+                sub: 'Baseline comparison',
+              },
+            ].map((cell) => (
+              <div
+                key={cell.label}
+                className="p-3 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958]"
+              >
+                <p className="text-[11px] text-[#788397] dark:text-slate-400">{cell.label}</p>
+                <p className="text-lg font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-0.5">
+                  {cell.value}
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 truncate">{cell.sub}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Preparation Intelligence (Automated Data Analytics) */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#23395B] dark:text-[#7CC09D]" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Preparation Intelligence
+              </h2>
+              <p className="text-xs text-[#788397] dark:text-slate-400">
+                Automated diagnostics computed from your study sessions, revisions, and test accuracy
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
+            <span className="text-[#253247] dark:text-slate-200">
+              30d Consistency: <strong>{intelligence.consistency30dPct}%</strong> ({intelligence.activeDaysLast30}/30d)
+            </span>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-[#23395B] dark:text-[#8FB3DF]">
+            Score Progression Over Time
+          </span>
+          <span className="text-xs text-[#253247] dark:text-slate-200 font-medium">
+            {intelligence.performanceTrendLabel}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Subjects Requiring Attention */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-2.5">
+            <h3 className="text-xs font-semibold text-[#23395B] dark:text-slate-100 uppercase tracking-wide">
+              Subjects Requiring Attention
+            </h3>
+            <div className="space-y-2">
+              {intelligence.subjectsNeedingAttention.map((item) => (
+                <div key={item.subject} className="text-xs space-y-0.5">
+                  <p className="font-semibold text-[#253247] dark:text-slate-100">
+                    {item.subject} · {item.completionPct}% syllabus
+                  </p>
+                  <p className="text-[#788397] dark:text-slate-400">{item.reason}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Chapters Pending Revision */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-2.5">
+            <h3 className="text-xs font-semibold text-[#23395B] dark:text-slate-100 uppercase tracking-wide">
+              Chapters Pending Revision ({intelligence.chaptersPendingRevision.length})
+            </h3>
+            {intelligence.chaptersPendingRevision.length === 0 ? (
+              <p className="text-xs text-[#548B70] dark:text-[#7CC09D]">
+                No overdue or unrevised chapters flagged.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {intelligence.chaptersPendingRevision.map((c) => (
+                  <button
+                    key={c.chapterId}
+                    type="button"
+                    onClick={() => onOpenChapter(c.chapterId)}
+                    className="w-full text-left text-xs hover:underline space-y-0.5"
+                  >
+                    <p className="font-semibold text-[#253247] dark:text-slate-100 truncate">
+                      {c.chapterName} ({c.subject})
+                    </p>
+                    <p className="text-[#788397] dark:text-slate-400">{c.reason}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Weak Chapters Based on Test Accuracy */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-2.5">
+            <h3 className="text-xs font-semibold text-[#23395B] dark:text-slate-100 uppercase tracking-wide">
+              Weak Chapters by Test Accuracy ({intelligence.weakChaptersByAccuracy.length})
+            </h3>
+            {intelligence.weakChaptersByAccuracy.length === 0 ? (
+              <p className="text-xs text-[#788397] dark:text-slate-400">
+                No chapter tests under 80% accuracy yet. Log chapter quizzes in Tests.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {intelligence.weakChaptersByAccuracy.map((w) => (
+                  <button
+                    key={w.chapterId}
+                    type="button"
+                    onClick={() => onOpenChapter(w.chapterId)}
+                    className="w-full text-left text-xs hover:underline space-y-0.5"
+                  >
+                    <p className="font-semibold text-[#253247] dark:text-slate-100 truncate">
+                      {w.chapterName} ({w.subject})
+                    </p>
+                    <p className="text-amber-700 dark:text-amber-400 font-mono tabular-nums">
+                      {w.accuracyPct}% accuracy · {w.scorePct}% test score
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Class 11 & Class 12 Subject Breakdown */}

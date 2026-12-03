@@ -3,18 +3,33 @@ import assert from 'node:assert/strict';
 import {
   buildBacklogRecoveryPlan,
   buildRevisionScheduleItems,
+  buildStudyHeatmapData,
   calculateChapterCompletion,
   calculateChapterReadiness,
+  calculateCountdownParts,
   calculateDailyComparison,
   calculateFeasibility,
+  calculatePreparationIntelligence,
   calculateStudyStreak,
+  calculateSubjectBalance,
   calculateTestAccuracy,
   calculateTestPercentage,
+  calculateWeeklyReport,
   generateSmartRecommendations,
+  getDefaultNeetExamDate,
   getRecentMonthBuckets,
+  isChapterRevised,
 } from './calculations';
 import { EMPTY_CHECKLIST } from '../data/neetSyllabus';
-import { ChapterRecord, MistakeEntry, RevisionItem, StudySession, StudyTask, TestRecord } from '../types/neet';
+import {
+  ChapterRecord,
+  DailyMcqLog,
+  MistakeEntry,
+  RevisionItem,
+  StudySession,
+  StudyTask,
+  TestRecord,
+} from '../types/neet';
 
 function makeChapter(overrides: Partial<ChapterRecord> = {}): ChapterRecord {
   return {
@@ -356,4 +371,313 @@ test('getRecentMonthBuckets handles 31st day of month without skipping February'
     ['2026-01', '2026-02', '2026-03']
   );
 });
+
+test('getDefaultNeetExamDate picks first Sunday of May and calculateCountdownParts computes remaining time', () => {
+  assert.equal(getDefaultNeetExamDate(2027), '2027-05-02');
+  const now = new Date(2027, 4, 1, 14, 0, 0); // May 1, 2027 14:00 (1 day before exam)
+  const parts = calculateCountdownParts('2027-05-02', now);
+  assert.equal(parts.expired, false);
+  assert.equal(parts.days, 1);
+  assert.equal(parts.hours, 0);
+  const past = calculateCountdownParts('2025-05-04', new Date(2026, 0, 1));
+  assert.equal(past.expired, true);
+});
+
+test('isChapterRevised detects checklist revision or completed revision item', () => {
+  const unrevised = makeChapter({ status: 'Completed' });
+  assert.equal(isChapterRevised(unrevised, []), false);
+
+  const checklistRevised = makeChapter({
+    status: 'Completed',
+    checklist: { ...EMPTY_CHECKLIST, revision1: true },
+  });
+  assert.equal(isChapterRevised(checklistRevised, []), true);
+
+  const queueRevised: RevisionItem = {
+    id: 'r1',
+    userId: 'u1',
+    classLevel: '11',
+    subject: 'Physics',
+    chapterId: 'p11_laws_motion',
+    chapterName: 'Laws of Motion',
+    topicName: '',
+    scheduledDate: '2026-12-01',
+    intervalDay: 1,
+    status: 'completed',
+    completedDate: '2026-12-01',
+    recallRating: 4,
+    notes: '',
+  };
+  assert.equal(isChapterRevised(unrevised, [queueRevised]), true);
+});
+
+test('buildStudyHeatmapData builds aligned weeks and calculates active days consistency', () => {
+  const sessions: StudySession[] = [
+    {
+      id: 's1',
+      userId: 'u1',
+      date: '2026-12-02',
+      startTime: '08:00',
+      endTime: '12:30',
+      durationSeconds: 16200, // 4.5h -> level 3
+      classLevel: '11',
+      subject: 'Physics',
+      chapterId: 'p11_laws_motion',
+      chapterName: 'Laws of Motion',
+      topicName: '',
+      activity: 'Study theory',
+      mode: 'pomodoro',
+      notes: '',
+    },
+    {
+      id: 's2',
+      userId: 'u1',
+      date: '2026-12-01',
+      startTime: '08:00',
+      endTime: '14:30',
+      durationSeconds: 23400, // 6.5h -> level 4
+      classLevel: '11',
+      subject: 'Botany',
+      chapterId: 'b11_cell',
+      chapterName: 'Cell',
+      topicName: '',
+      activity: 'Read NCERT',
+      mode: 'stopwatch',
+      notes: '',
+    },
+  ];
+  const hm = buildStudyHeatmapData(sessions, '2026-12-02', 4);
+  assert.equal(hm.weeks.length, 4);
+  assert.equal(hm.activeDays, 2);
+  assert.equal(hm.totalHours, 11);
+  const dec2 = hm.weeks.flat().find((c) => c.date === '2026-12-02');
+  const dec1 = hm.weeks.flat().find((c) => c.date === '2026-12-01');
+  assert.equal(dec2?.level, 3);
+  assert.equal(dec1?.level, 4);
+});
+
+test('calculateSubjectBalance groups Botany + Zoology into Biology and computes share %', () => {
+  const chapters: ChapterRecord[] = [
+    makeChapter({ id: 'p1', subject: 'Physics', status: 'Completed' }),
+    makeChapter({ id: 'c1', subject: 'Chemistry', status: 'Not Started' }),
+    makeChapter({ id: 'b1', subject: 'Botany', status: 'Completed' }),
+    makeChapter({ id: 'z1', subject: 'Zoology', status: 'In Progress' }),
+  ];
+  const sessions: StudySession[] = [
+    {
+      id: 's1',
+      userId: 'u1',
+      date: '2026-12-02',
+      startTime: '08:00',
+      endTime: '09:00',
+      durationSeconds: 3600,
+      classLevel: '11',
+      subject: 'Physics',
+      chapterId: 'p1',
+      chapterName: 'P1',
+      topicName: '',
+      activity: 'Study theory',
+      mode: 'pomodoro',
+      notes: '',
+    },
+    {
+      id: 's2',
+      userId: 'u1',
+      date: '2026-12-02',
+      startTime: '10:00',
+      endTime: '12:00',
+      durationSeconds: 7200,
+      classLevel: '11',
+      subject: 'Botany',
+      chapterId: 'b1',
+      chapterName: 'B1',
+      topicName: '',
+      activity: 'Read NCERT',
+      mode: 'pomodoro',
+      notes: '',
+    },
+    {
+      id: 's3',
+      userId: 'u1',
+      date: '2026-12-02',
+      startTime: '14:00',
+      endTime: '15:00',
+      durationSeconds: 3600,
+      classLevel: '11',
+      subject: 'Zoology',
+      chapterId: 'z1',
+      chapterName: 'Z1',
+      topicName: '',
+      activity: 'Read NCERT',
+      mode: 'pomodoro',
+      notes: '',
+    },
+  ];
+  const bal = calculateSubjectBalance(sessions, chapters);
+  const phy = bal.find((b) => b.subject === 'Physics');
+  const bio = bal.find((b) => b.subject === 'Biology');
+  assert.equal(phy?.sharePct, 25);
+  assert.equal(bio?.sharePct, 75);
+  assert.equal(bio?.hours, 3);
+  assert.equal(bio?.totalCount, 2);
+});
+
+test('calculateWeeklyReport and calculatePreparationIntelligence compute accurate metrics and trends', () => {
+  const chPhy = makeChapter({
+    id: 'p1',
+    subject: 'Physics',
+    name: 'Laws of Motion',
+    status: 'In Progress',
+    lastStudiedDate: '2026-11-15',
+  });
+  const chChem = makeChapter({
+    id: 'c1',
+    subject: 'Chemistry',
+    name: 'Equilibrium',
+    status: 'Completed',
+    lastStudiedDate: '2026-12-01',
+  });
+  const sessions: StudySession[] = [
+    {
+      id: 's_curr',
+      userId: 'u1',
+      date: '2026-12-02',
+      startTime: '08:00',
+      endTime: '11:00',
+      durationSeconds: 10800, // 3h
+      classLevel: '11',
+      subject: 'Chemistry',
+      chapterId: 'c1',
+      chapterName: 'Equilibrium',
+      topicName: '',
+      activity: 'Solve questions',
+      mode: 'pomodoro',
+      notes: '',
+    },
+    {
+      id: 's_prev',
+      userId: 'u1',
+      date: '2026-11-22',
+      startTime: '08:00',
+      endTime: '09:00',
+      durationSeconds: 3600, // 1h
+      classLevel: '11',
+      subject: 'Physics',
+      chapterId: 'p1',
+      chapterName: 'Laws of Motion',
+      topicName: '',
+      activity: 'Study theory',
+      mode: 'pomodoro',
+      notes: '',
+    },
+  ];
+  const mcqLogs: DailyMcqLog[] = [
+    {
+      id: 'm1',
+      date: '2026-12-02',
+      subject: 'Chemistry',
+      chapterId: 'c1',
+      chapterName: 'Equilibrium',
+      attempted: 50,
+      correct: 40,
+      incorrect: 10,
+      notes: '',
+      createdAt: '2026-12-02T10:00:00Z',
+    },
+  ];
+  const tests: TestRecord[] = [
+    {
+      id: 't_mock_1',
+      userId: 'u1',
+      testCategory: 'mock',
+      testName: 'Mock 1',
+      date: '2026-11-10',
+      classLevel: 'All',
+      subject: 'Full Syllabus',
+      chapterId: '',
+      chapterName: '',
+      physicsMarks: 90,
+      chemistryMarks: 100,
+      biologyMarks: 250,
+      marksObtained: 440,
+      maxMarks: 720,
+      correctAnswers: 115,
+      incorrectAnswers: 20,
+      unattempted: 45,
+      timeTakenMinutes: 180,
+      notes: '',
+    },
+    {
+      id: 't_mock_2',
+      userId: 'u1',
+      testCategory: 'mock',
+      testName: 'Mock 2',
+      date: '2026-12-01',
+      classLevel: 'All',
+      subject: 'Full Syllabus',
+      chapterId: '',
+      chapterName: '',
+      physicsMarks: 130,
+      chemistryMarks: 140,
+      biologyMarks: 310,
+      marksObtained: 580,
+      maxMarks: 720,
+      correctAnswers: 150,
+      incorrectAnswers: 20,
+      unattempted: 10,
+      timeTakenMinutes: 180,
+      notes: '',
+    },
+    {
+      id: 't_ch_weak',
+      userId: 'u1',
+      testCategory: 'chapter',
+      testName: 'NLM Drill',
+      date: '2026-11-28',
+      classLevel: '11',
+      subject: 'Physics',
+      chapterId: 'p1',
+      chapterName: 'Laws of Motion',
+      physicsMarks: 80,
+      chemistryMarks: 0,
+      biologyMarks: 0,
+      marksObtained: 80,
+      maxMarks: 180,
+      correctAnswers: 22,
+      incorrectAnswers: 18,
+      unattempted: 5,
+      timeTakenMinutes: 45,
+      notes: '',
+    },
+  ];
+
+  const report = calculateWeeklyReport({
+    todayStr: '2026-12-02',
+    sessions,
+    chapters: [chPhy, chChem],
+    tasks: [],
+    revisions: [],
+    mcqLogs,
+  });
+  assert.equal(report.weekStudyHours, 3);
+  assert.equal(report.prevWeekStudyHours, 1);
+  assert.equal(report.studyHoursDelta, 2);
+  assert.equal(report.chaptersCompletedThisWeek, 1);
+  assert.equal(report.mcqsAttempted, 50);
+  assert.equal(report.mcqAccuracyPct, 80);
+
+  const intel = calculatePreparationIntelligence({
+    todayStr: '2026-12-02',
+    chapters: [chPhy, chChem],
+    sessions,
+    revisions: [],
+    tests,
+    mistakes: [],
+  });
+  assert.equal(intel.weakChaptersByAccuracy.length, 1);
+  assert.equal(intel.weakChaptersByAccuracy[0].chapterId, 'p1');
+  assert.equal(intel.chaptersPendingRevision.some((c) => c.chapterId === 'p1'), true);
+  assert.ok((intel.performanceDeltaPct || 0) > 15);
+});
+
 

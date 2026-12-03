@@ -132,6 +132,48 @@ export function TestsView() {
     value: section === 'mock' ? t.marksObtained : calculateTestPercentage(t.marksObtained, t.maxMarks),
   }));
 
+  const analyzer = useMemo(() => {
+    const list = section === 'mock' ? mockTests : chapterTests;
+    if (list.length === 0) return null;
+    const count = list.length;
+    const avgScorePct = Math.round(
+      list.reduce((acc, t) => acc + calculateTestPercentage(t.marksObtained, t.maxMarks), 0) / count
+    );
+    const avgAccuracy = Math.round(
+      list.reduce((acc, t) => acc + calculateTestAccuracy(t.correctAnswers, t.incorrectAnswers), 0) / count
+    );
+    const totalCorrect = list.reduce((acc, t) => acc + t.correctAnswers, 0);
+    const totalIncorrect = list.reduce((acc, t) => acc + t.incorrectAnswers, 0);
+    if (section === 'mock') {
+      const avgTotal = Math.round(list.reduce((acc, t) => acc + t.marksObtained, 0) / count);
+      const bestScore = Math.max(...list.map((t) => t.marksObtained));
+      const avgPhy = Math.round(list.reduce((acc, t) => acc + t.physicsMarks, 0) / count);
+      const avgChem = Math.round(list.reduce((acc, t) => acc + t.chemistryMarks, 0) / count);
+      const avgBio = Math.round(list.reduce((acc, t) => acc + t.biologyMarks, 0) / count);
+      return {
+        isMock: true as const,
+        avgTotal,
+        bestScore,
+        avgPhy,
+        avgChem,
+        avgBio,
+        avgAccuracy,
+        totalCorrect,
+        totalIncorrect,
+        avgScorePct,
+      };
+    }
+    const bestPct = Math.max(...list.map((t) => calculateTestPercentage(t.marksObtained, t.maxMarks)));
+    return {
+      isMock: false as const,
+      avgScorePct,
+      bestPct,
+      avgAccuracy,
+      totalCorrect,
+      totalIncorrect,
+    };
+  }, [section, mockTests, chapterTests]);
+
   return (
     <div className="space-y-6">
       {/* Section Switcher: Full Mock Tests vs Chapter Tests */}
@@ -159,6 +201,97 @@ export function TestsView() {
           Chapter Tests ({chapterTests.length})
         </button>
       </div>
+
+      {/* Subject-Wise Mock & Accuracy Analyzer Strip */}
+      {analyzer && (
+        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {analyzer.isMock ? (
+            <>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Avg Mock Score</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-slate-100 mt-1">
+                  {analyzer.avgTotal}/720
+                </p>
+                <p className="text-[11px] text-[#548B70] dark:text-[#7CC09D] mt-0.5 tabular-nums">
+                  Best: {analyzer.bestScore}/720
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Physics Avg</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.avgPhy}/180
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">
+                  {Math.round((analyzer.avgPhy / 180) * 100)}% avg
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Chemistry Avg</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.avgChem}/180
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">
+                  {Math.round((analyzer.avgChem / 180) * 100)}% avg
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Biology Avg</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.avgBio}/360
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">
+                  {Math.round((analyzer.avgBio / 360) * 100)}% avg
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Overall Accuracy</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D] mt-1">
+                  {analyzer.avgAccuracy}%
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">
+                  {analyzer.avgScorePct}% mean score
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Correct vs Wrong</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.totalCorrect} / {analyzer.totalIncorrect}
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5">
+                  Across {mockTests.length} mock(s)
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Avg Quiz Score</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-slate-100 mt-1">
+                  {analyzer.avgScorePct}%
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Best Chapter Score</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D] mt-1">
+                  {analyzer.bestPct}%
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Avg Accuracy</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.avgAccuracy}%
+                </p>
+              </div>
+              <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
+                <p className="text-xs text-[#788397] dark:text-slate-400">Correct vs Wrong</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+                  {analyzer.totalCorrect} / {analyzer.totalIncorrect}
+                </p>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       {/* Performance Graph */}
       <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-2">

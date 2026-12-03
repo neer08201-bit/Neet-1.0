@@ -11,6 +11,7 @@ import {
   calculateChapterCompletion,
   calculateSyllabusProgress,
   formatMinutesCompact,
+  isChapterRevised,
 } from '../utils/calculations';
 import { ChapterDetailView } from './ChapterDetailView';
 import { getSubjectTheme } from '../utils/subjectTheme';
@@ -30,11 +31,14 @@ export function SyllabusView({
   onSelectChapterId,
   onStartFocusForChapter,
 }: SyllabusViewProps) {
-  const { chapters, tests, addCustomChapter, deleteChapter } = useApp();
+  const { chapters, revisions, tests, addCustomChapter, deleteChapter } = useApp();
   const [classLevel, setClassLevel] = useState<ClassLevel>(initialClass);
   const [subject, setSubject] = useState<SubjectName>('Physics');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Not Started' | 'In Progress' | 'Completed'>('All');
+  const [statusFilter, setStatusFilter] = useState<
+    'All' | 'Not Started' | 'In Progress' | 'Completed' | 'Revised'
+  >('All');
+  const [difficultyFilter, setDifficultyFilter] = useState<'All' | ChapterDifficulty>('All');
   const [showAddModal, setShowAddModal] = useState(false);
   const [chapterToDelete, setChapterToDelete] = useState<ChapterRecord | null>(null);
 
@@ -68,7 +72,12 @@ export function SyllabusView({
 
   const filteredChapters = chapters
     .filter((c) => c.classLevel === classLevel && c.subject === subject)
-    .filter((c) => (statusFilter === 'All' ? true : c.status === statusFilter))
+    .filter((c) => {
+      if (statusFilter === 'All') return true;
+      if (statusFilter === 'Revised') return isChapterRevised(c, revisions);
+      return c.status === statusFilter;
+    })
+    .filter((c) => (difficultyFilter === 'All' ? true : c.difficulty === difficultyFilter))
     .filter((c) =>
       search.trim()
         ? c.name.toLowerCase().includes(search.trim().toLowerCase()) ||
@@ -230,8 +239,20 @@ export function SyllabusView({
             />
           </div>
 
+          <select
+            value={difficultyFilter}
+            onChange={(e) => setDifficultyFilter(e.target.value as 'All' | ChapterDifficulty)}
+            aria-label="Filter chapters by difficulty"
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#243958] bg-[#F6F8FB] dark:bg-[#0B1526] text-xs font-medium text-[#253247] dark:text-slate-200"
+          >
+            <option value="All">All Difficulties</option>
+            <option value="Easy">Easy</option>
+            <option value="Moderate">Moderate</option>
+            <option value="Hard">Hard</option>
+          </select>
+
           <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl overflow-x-auto">
-            {(['All', 'Not Started', 'In Progress', 'Completed'] as const).map((st) => (
+            {(['All', 'Not Started', 'In Progress', 'Completed', 'Revised'] as const).map((st) => (
               <button
                 key={st}
                 type="button"
@@ -257,6 +278,7 @@ export function SyllabusView({
           <div className="divide-y divide-slate-100 dark:divide-[#20324D]">
             {filteredChapters.map((ch) => {
               const pct = calculateChapterCompletion(ch);
+              const revised = isChapterRevised(ch, revisions);
               const chTests = tests.filter(
                 (t) => t.testCategory === 'chapter' && t.chapterId === ch.id
               );
@@ -280,7 +302,8 @@ export function SyllabusView({
                       </span>
                     </div>
                     <p className="text-xs text-[#788397] dark:text-slate-400 tabular-nums">
-                      {ch.status} · {ch.difficulty} · {formatMinutesCompact(ch.studyMinutes)} /{' '}
+                      {ch.status}
+                      {revised ? ' · Revised' : ''} · {ch.difficulty} · {formatMinutesCompact(ch.studyMinutes)} /{' '}
                       {ch.estimatedHours}h est. · {ch.topics.filter((t) => t.completed).length}/
                       {ch.topics.length} topics
                       {latestTest ? ` · Latest test ${latestTest.marksObtained}/${latestTest.maxMarks}` : ''}

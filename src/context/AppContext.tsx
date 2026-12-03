@@ -38,6 +38,8 @@ import {
   ChapterRecord,
   ChapterStatus,
   ClassLevel,
+  DailyMcqLog,
+  DailySubjectTargets,
   MistakeEntry,
   MistakeStatus,
   NotificationPreferences,
@@ -50,7 +52,12 @@ import {
   ThemePreference,
   UserProfile,
 } from '../types/neet';
-import { buildRevisionScheduleItems, calculateChapterCompletion, toLocalDateStr } from '../utils/calculations';
+import {
+  buildRevisionScheduleItems,
+  calculateChapterCompletion,
+  getDefaultNeetExamDate,
+  toLocalDateStr,
+} from '../utils/calculations';
 import {
   sanitizeMistakeForSave,
   sanitizeResourceForSave,
@@ -80,6 +87,68 @@ const MODE_STORAGE_KEY = 'neet_compass_mode_v1';
 const NOTIF_PREFS_KEY = 'neet_compass_notif_prefs_v1';
 const LAST_PUSH_DATE_KEY = 'neet_compass_last_push_date_v1';
 const THEME_STORAGE_KEY = 'neet_compass_theme_v1';
+const EXTRAS_STORAGE_PREFIX = 'zoon_workspace_extras_v1_';
+
+interface WorkspaceExtras {
+  neetExamDate?: string;
+  mcqLogs: DailyMcqLog[];
+  subjectTargets: DailySubjectTargets;
+  focusBreakDate: string;
+  focusBreakSecondsToday: number;
+}
+
+const DEFAULT_SUBJECT_TARGETS: DailySubjectTargets = {
+  Physics: { targetMinutes: 120, targetMcqs: 30 },
+  Chemistry: { targetMinutes: 120, targetMcqs: 30 },
+  Biology: { targetMinutes: 180, targetMcqs: 60 },
+};
+
+function readWorkspaceExtras(scopeKey: string): WorkspaceExtras {
+  const today = toLocalDateStr();
+  try {
+    const raw = localStorage.getItem(`${EXTRAS_STORAGE_PREFIX}${scopeKey}`);
+    if (!raw) {
+      return {
+        mcqLogs: [],
+        subjectTargets: { ...DEFAULT_SUBJECT_TARGETS },
+        focusBreakDate: today,
+        focusBreakSecondsToday: 0,
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<WorkspaceExtras>;
+    const sameDay = parsed.focusBreakDate === today;
+    return {
+      neetExamDate:
+        typeof parsed.neetExamDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.neetExamDate)
+          ? parsed.neetExamDate
+          : undefined,
+      mcqLogs: Array.isArray(parsed.mcqLogs) ? parsed.mcqLogs : [],
+      subjectTargets: {
+        Physics: {
+          targetMinutes: Math.max(10, Number(parsed.subjectTargets?.Physics?.targetMinutes) || 120),
+          targetMcqs: Math.max(0, Number(parsed.subjectTargets?.Physics?.targetMcqs) || 30),
+        },
+        Chemistry: {
+          targetMinutes: Math.max(10, Number(parsed.subjectTargets?.Chemistry?.targetMinutes) || 120),
+          targetMcqs: Math.max(0, Number(parsed.subjectTargets?.Chemistry?.targetMcqs) || 30),
+        },
+        Biology: {
+          targetMinutes: Math.max(10, Number(parsed.subjectTargets?.Biology?.targetMinutes) || 180),
+          targetMcqs: Math.max(0, Number(parsed.subjectTargets?.Biology?.targetMcqs) || 60),
+        },
+      },
+      focusBreakDate: today,
+      focusBreakSecondsToday: sameDay ? Math.max(0, Number(parsed.focusBreakSecondsToday) || 0) : 0,
+    };
+  } catch {
+    return {
+      mcqLogs: [],
+      subjectTargets: { ...DEFAULT_SUBJECT_TARGETS },
+      focusBreakDate: today,
+      focusBreakSecondsToday: 0,
+    };
+  }
+}
 
 function buildCleanLocalWorkspace(): WorkspaceSnapshot {
   const uid = 'local-student';
@@ -234,6 +303,17 @@ interface AppContextValue {
   addResource: (resource: Omit<ResourceItem, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   deleteResource: (resourceId: string) => Promise<void>;
 
+  // Daily MCQ Tracker, Subject Targets, Countdown & Focus Breaks
+  neetExamDate: string;
+  setNeetExamDate: (dateStr: string) => void;
+  mcqLogs: DailyMcqLog[];
+  addMcqLog: (input: Omit<DailyMcqLog, 'id' | 'incorrect' | 'createdAt'>) => Promise<void>;
+  deleteMcqLog: (id: string) => void;
+  subjectTargets: DailySubjectTargets;
+  updateSubjectTargets: (targets: DailySubjectTargets) => void;
+  focusBreakSecondsToday: number;
+  addFocusBreakSeconds: (seconds: number) => void;
+
   // Backup / Restore
   exportBackupJson: () => string;
   importBackupJson: (jsonStr: string) => Promise<void>;
@@ -261,6 +341,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (mode === 'demo') return readStoredSnapshot(DEMO_STORAGE_KEY, buildDemoWorkspace);
     return readStoredSnapshot(LOCAL_STORAGE_KEY, buildCleanLocalWorkspace);
   });
+
+  const extrasScopeKey =
+    mode === 'firebase' && firebaseUser ? `fb_${firebaseUser.uid}` : `${mode}_${workspace.profile.uid}`;
+  const [extras, setExtras] = useState<WorkspaceExtras>(() => readWorkspaceExtras(extrasScopeKey));
+
+  useEffect(() => {
+    setExtras(readWorkspaceExtras(extrasScopeKey));
+  }, [extrasScopeKey]);
+
+  useEffect(() => {
+    if (mode === 'unselected') return;
+    localStorage.setItem(`${EXTRAS_STORAGE_PREFIX}${extrasScopeKey}`, JSON.stringify(extras));
+  }, [mode, extrasScopeKey, extras]);
 
   const [notifPrefs, setNotifPrefsState] = useState<NotificationPreferences>(() => {
     try {
@@ -1662,26 +1755,116 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [isFirebase, currentUid]
   );
 
+  const neetExamDate = extras.neetExamDate || getDefaultNeetExamDate(workspace.profile.targetYear);
+
+  const setNeetExamDate = useCallback((dateStr: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return;
+    setExtras((prev) => ({ ...prev, neetExamDate: dateStr }));
+  }, []);
+
+  const addMcqLog = useCallback(
+    async (input: Omit<DailyMcqLog, 'id' | 'incorrect' | 'createdAt'>) => {
+      const attempted = Math.max(1, Math.min(2000, Math.round(input.attempted)));
+      const correct = Math.max(0, Math.min(attempted, Math.round(input.correct)));
+      const incorrect = Math.max(0, attempted - correct);
+      const entry: DailyMcqLog = {
+        id: `mcq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        date: input.date || toLocalDateStr(),
+        subject: input.subject,
+        chapterId: input.chapterId,
+        chapterName: input.chapterName,
+        attempted,
+        correct,
+        incorrect,
+        notes: (input.notes || '').trim().slice(0, 300),
+        createdAt: new Date().toISOString(),
+      };
+      setExtras((prev) => ({ ...prev, mcqLogs: [entry, ...prev.mcqLogs] }));
+
+      // Also reflect solved questions on the linked chapter cleanly
+      const ch = workspace.chapters.find((c) => c.id === entry.chapterId);
+      if (ch) {
+        const nextQ = Math.max(0, (ch.questionsSolved || 0) + attempted);
+        const nextStatus: ChapterStatus = ch.status === 'Not Started' ? 'In Progress' : ch.status;
+        setWorkspace((prev) => ({
+          ...prev,
+          chapters: prev.chapters.map((c) =>
+            c.id === ch.id
+              ? { ...c, questionsSolved: nextQ, lastStudiedDate: entry.date, status: nextStatus }
+              : c
+          ),
+        }));
+        if (isFirebase) {
+          const chPath = `users/${currentUid}/chapters/${ch.id}`;
+          try {
+            await updateDoc(doc(db, chPath), {
+              questionsSolved: nextQ,
+              lastStudiedDate: entry.date,
+              status: nextStatus,
+              updatedAt: serverTimestamp(),
+            });
+          } catch (err) {
+            handleFirestoreError(err, OperationType.UPDATE, chPath);
+          }
+        }
+      }
+    },
+    [workspace.chapters, isFirebase, currentUid]
+  );
+
+  const deleteMcqLog = useCallback((id: string) => {
+    setExtras((prev) => ({ ...prev, mcqLogs: prev.mcqLogs.filter((m) => m.id !== id) }));
+  }, []);
+
+  const updateSubjectTargets = useCallback((targets: DailySubjectTargets) => {
+    setExtras((prev) => ({ ...prev, subjectTargets: targets }));
+  }, []);
+
+  const addFocusBreakSeconds = useCallback((seconds: number) => {
+    const cleanSecs = Math.max(0, Math.round(seconds));
+    if (cleanSecs === 0) return;
+    const today = toLocalDateStr();
+    setExtras((prev) => ({
+      ...prev,
+      focusBreakDate: today,
+      focusBreakSecondsToday:
+        (prev.focusBreakDate === today ? prev.focusBreakSecondsToday : 0) + cleanSecs,
+    }));
+  }, []);
+
   // Backup / Restore
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        app: 'NEET TRACKER',
-        version: 1,
+        app: 'Zoon',
+        version: 2,
         data: workspace,
+        extras: {
+          neetExamDate,
+          mcqLogs: extras.mcqLogs,
+          subjectTargets: extras.subjectTargets,
+        },
       },
       null,
       2
     );
-  }, [workspace]);
+  }, [workspace, neetExamDate, extras.mcqLogs, extras.subjectTargets]);
 
   const importBackupJson = useCallback(
     async (jsonStr: string) => {
       const parsed = JSON.parse(jsonStr);
       const data: WorkspaceSnapshot = parsed?.data ? parsed.data : parsed;
       if (!data?.profile || !Array.isArray(data?.chapters)) {
-        throw new Error('Invalid NEET TRACKER backup file.');
+        throw new Error('Invalid Zoon backup file.');
+      }
+      if (parsed?.extras) {
+        setExtras((prev) => ({
+          ...prev,
+          neetExamDate: parsed.extras.neetExamDate || prev.neetExamDate,
+          mcqLogs: Array.isArray(parsed.extras.mcqLogs) ? parsed.extras.mcqLogs : prev.mcqLogs,
+          subjectTargets: parsed.extras.subjectTargets || prev.subjectTargets,
+        }));
       }
 
       if (isFirebase) {
@@ -1801,6 +1984,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteMistake,
       addResource,
       deleteResource,
+      neetExamDate,
+      setNeetExamDate,
+      mcqLogs: extras.mcqLogs,
+      addMcqLog,
+      deleteMcqLog,
+      subjectTargets: extras.subjectTargets,
+      updateSubjectTargets,
+      focusBreakSecondsToday: extras.focusBreakSecondsToday,
+      addFocusBreakSeconds,
       exportBackupJson,
       importBackupJson,
     }),
@@ -1860,6 +2052,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteMistake,
       addResource,
       deleteResource,
+      neetExamDate,
+      setNeetExamDate,
+      extras,
+      addMcqLog,
+      deleteMcqLog,
+      updateSubjectTargets,
+      addFocusBreakSeconds,
       exportBackupJson,
       importBackupJson,
     ]

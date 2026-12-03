@@ -1,0 +1,226 @@
+import { BroadSubject } from '../types/neet';
+
+export interface FormulaBankItem {
+  id: string;
+  subject: BroadSubject;
+  subtopic: string;
+  title: string;
+  formula: string;
+  keyNote: string;
+}
+
+export const FORMULA_BANK_ITEMS: FormulaBankItem[] = [
+  // Physics
+  {
+    id: 'fb_phy_kinematics_1',
+    subject: 'Physics',
+    subtopic: 'Kinematics & Projectile Motion',
+    title: 'Oblique Projectile Equations',
+    formula: 'T = (2u sinθ) / g  |  H = (u² sin²θ) / (2g)  |  R = (u² sin2θ) / g',
+    keyNote: 'Max range at θ = 45° (R_max = u²/g). Equal ranges for complementary angles θ and (90° − θ).',
+  },
+  {
+    id: 'fb_phy_nlm_1',
+    subject: 'Physics',
+    subtopic: 'Laws of Motion & Friction',
+    title: 'Angle of Repose & Limiting Friction',
+    formula: 'f_max = μ_s N  |  tan θ_repose = μ_s  |  a_incline = g(sinθ − μ_k cosθ)',
+    keyNote: 'If applied force < f_max, static friction equals applied force exactly.',
+  },
+  {
+    id: 'fb_phy_wep_1',
+    subject: 'Physics',
+    subtopic: 'Work, Energy & Power',
+    title: 'Work-Energy Theorem & Collisions',
+    formula: 'W_all = ΔK = K_f − K_i  |  v_1 = [(m_1 − e m_2)u_1 + m_2(1 + e)u_2] / (m_1 + m_2)',
+    keyNote: 'Valid for all forces (conservative and non-conservative). Coefficient of restitution e = 1 (elastic), 0 (perfectly inelastic).',
+  },
+  {
+    id: 'fb_phy_rot_1',
+    subject: 'Physics',
+    subtopic: 'Rotational Motion',
+    title: 'Rolling on an Inclined Plane',
+    formula: 'a = g sinθ / (1 + k²/R²)  |  K_total = ½ mv²(1 + k²/R²)  |  I = I_cm + Md²',
+    keyNote: 'Order reaching bottom first: Solid Sphere (k²/R²=2/5) > Disc (1/2) > Hollow Sphere (2/3) > Ring (1).',
+  },
+  {
+    id: 'fb_phy_grav_1',
+    subject: 'Physics',
+    subtopic: 'Gravitation',
+    title: 'Orbital & Escape Velocity',
+    formula: 'v_e = √(2GM/R) = √(2gR) = √2 · v_o  |  g_h ≈ g(1 − 2h/R) for h ≪ R',
+    keyNote: 'Total energy of a bound satellite: E = −GMm/(2r) = −K = U/2.',
+  },
+  {
+    id: 'fb_phy_thermo_1',
+    subject: 'Physics',
+    subtopic: 'Thermodynamics & KTG',
+    title: 'Adiabatic Process & RMS Speed',
+    formula: 'PV^γ = const  |  W_adia = nR(T_1 − T_2)/(γ − 1)  |  v_rms = √(3RT/M)',
+    keyNote: 'Degree of freedom f: Monoatomic=3 (γ=5/3), Diatomic=5 (γ=7/5), Non-linear polyatomic=6 (γ=4/3).',
+  },
+  {
+    id: 'fb_phy_elec_1',
+    subject: 'Physics',
+    subtopic: 'Electrostatics & Capacitance',
+    title: 'Gauss Law & Energy in Capacitor',
+    formula: 'Φ = ∮ E·dA = q_in / ε_0  |  U = ½ CV² = Q²/(2C) = ½ QV  |  C = Kε_0 A/d',
+    keyNote: 'With battery connected, V stays constant (Q ∝ K, U ∝ K). Battery disconnected, Q stays constant (V ∝ 1/K, U ∝ 1/K).',
+  },
+  {
+    id: 'fb_phy_current_1',
+    subject: 'Physics',
+    subtopic: 'Current Electricity',
+    title: 'Drift Velocity & Wheatstone Bridge',
+    formula: 'I = n e A v_d  |  R = ρL/A = (m/ne²τ)(L/A)  |  P/Q = R/S (balanced)',
+    keyNote: 'When a wire is stretched to n times its length keeping volume constant, R_new = n² R_old.',
+  },
+  {
+    id: 'fb_phy_mag_1',
+    subject: 'Physics',
+    subtopic: 'Moving Charges & Magnetism',
+    title: 'Biot-Savart, Cyclotron & Force',
+    formula: 'B_loop_center = μ_0 I / (2R)  |  r = mv/(qB)  |  F = I L B sinθ',
+    keyNote: 'Time period T = 2πm/(qB) in uniform magnetic field is independent of speed and radius.',
+  },
+  {
+    id: 'fb_phy_optics_1',
+    subject: 'Physics',
+    subtopic: 'Ray & Wave Optics',
+    title: 'Lens Maker, YDSE & Power',
+    formula: '1/f = (μ_rel − 1)(1/R_1 − 1/R_2)  |  β = λD/d  |  I_max/I_min = (√I_1 + √I_2)² / (√I_1 − √I_2)²',
+    keyNote: 'For mirror: 1/f = 1/v + 1/u, m = −v/u. For lens: 1/f = 1/v − 1/u, m = +v/u.',
+  },
+  {
+    id: 'fb_phy_modern_1',
+    subject: 'Physics',
+    subtopic: 'Modern Physics & Nuclei',
+    title: 'Photoelectric Effect & de Broglie',
+    formula: 'K_max = hν − Φ_0 = eV_0  |  λ = h/p = 12.27/√V Å (electron)  |  N = N_0 (½)^(t/T_½)',
+    keyNote: 'Stopping potential V_0 depends only on frequency (wavelength) and work function, never on intensity.',
+  },
+
+  // Chemistry
+  {
+    id: 'fb_chem_mole_1',
+    subject: 'Chemistry',
+    subtopic: 'Mole Concept & Solutions',
+    title: 'Molarity, Molality & Raoult Law',
+    formula: 'M = n_solute / V_L  |  m = (1000·M) / (1000·d − M·M_solute)  |  ΔT_b = i K_b m',
+    keyNote: 'Molality (m) and mole fraction are temperature independent; Molarity decreases as temperature rises.',
+  },
+  {
+    id: 'fb_chem_atomic_1',
+    subject: 'Chemistry',
+    subtopic: 'Atomic Structure',
+    title: 'Bohr Radius, Energy & Rydberg',
+    formula: 'r_n = 0.529 (n²/Z) Å  |  E_n = −13.6 (Z²/n²) eV  |  1/λ = R_H Z² (1/n_1² − 1/n_2²)',
+    keyNote: 'Angular momentum mvr = nh/(2π). Spectral lines from n_2 to n_1 = Δn(Δn+1)/2.',
+  },
+  {
+    id: 'fb_chem_thermo_1',
+    subject: 'Chemistry',
+    subtopic: 'Chemical Thermodynamics',
+    title: 'First Law, Enthalpy & Gibbs Free Energy',
+    formula: 'ΔU = q + w  |  ΔH = ΔU + Δn_g RT  |  ΔG = ΔH − TΔS = −RT ln K_eq = −nFE°_cell',
+    keyNote: 'Spontaneous reaction at all T when ΔH < 0 and ΔS > 0. At equilibrium, ΔG = 0.',
+  },
+  {
+    id: 'fb_chem_eq_1',
+    subject: 'Chemistry',
+    subtopic: 'Equilibrium & Ionic',
+    title: 'Kp vs Kc & Henderson-Hasselbalch',
+    formula: 'K_p = K_c (RT)^Δn_g  |  pH = pK_a + log([Salt]/[Acid])  |  K_w = [H⁺][OH⁻] = 10⁻¹⁴ (298K)',
+    keyNote: 'For sparingly soluble salt A_x B_y: K_sp = x^x y^y S^(x+y).',
+  },
+  {
+    id: 'fb_chem_kinetics_1',
+    subject: 'Chemistry',
+    subtopic: 'Chemical Kinetics',
+    title: 'First Order & Arrhenius Equation',
+    formula: 'k = (2.303/t) log([A]_0/[A])  |  t_½ = 0.693/k  |  log(k_2/k_1) = (E_a/2.303R)(1/T_1 − 1/T_2)',
+    keyNote: 'Zero order t_½ = [A]_0/(2k) depends on initial concentration; First order t_½ is independent of [A]_0.',
+  },
+  {
+    id: 'fb_chem_electro_1',
+    subject: 'Chemistry',
+    subtopic: 'Electrochemistry',
+    title: 'Nernst Equation & Faraday Laws',
+    formula: 'E_cell = E°_cell − (0.0591/n) log Q  |  w = ZIt = (E_eq·I·t)/96500  |  Λ_m = (κ × 1000)/M',
+    keyNote: 'Conductivity κ decreases on dilution while Molar conductivity Λ_m increases on dilution.',
+  },
+  {
+    id: 'fb_chem_bonding_1',
+    subject: 'Chemistry',
+    subtopic: 'Chemical Bonding & Coordination',
+    title: 'Bond Order & CFSE',
+    formula: 'BO = ½ (N_b − N_a)  |  μ_spin = √(n(n+2)) BM  |  Hybridization = ½ (V + M − C + A)',
+    keyNote: 'Strong field ligands (CO, CN⁻, en, NH_3) cause pairing (Δ_0 > P); weak field (halides, OH⁻, H_2O) give high spin.',
+  },
+  {
+    id: 'fb_chem_org_1',
+    subject: 'Chemistry',
+    subtopic: 'Organic Chemistry Core Rules',
+    title: 'SN1 vs SN2, Markovnikov & Acidic Strength',
+    formula: 'SN1 rate = k[RX] (racemization, 3°>2°>1°)  |  SN2 rate = k[RX][Nu⁻] (inversion, 1°>2°>3°)',
+    keyNote: 'Acidity order: RSO_3H > RCOOH > H_2CO_3 > Phenol > H_2O > ROH > HC≡CH > NH_3.',
+  },
+
+  // Biology
+  {
+    id: 'fb_bio_genetics_1',
+    subject: 'Biology',
+    subtopic: 'Genetics & Inheritance',
+    title: 'Gamete Types, Phenotype Ratios & Hardy-Weinberg',
+    formula: 'Gametes = 2^n (n = heterozygous loci)  |  p + q = 1  |  p² + 2pq + q² = 1',
+    keyNote: 'Dihybrid cross F2 phenotype ratio 9:3:3:1; Test cross ratio 1:1:1:1; Incomplete dominance 1:2:1.',
+  },
+  {
+    id: 'fb_bio_molbio_1',
+    subject: 'Biology',
+    subtopic: 'Molecular Basis of Inheritance',
+    title: 'Chargaff Rule, DNA Length & Genetic Code',
+    formula: '[A] = [T], [G] = [C]  |  (A+G)/(T+C) = 1  |  Pitch = 3.4 nm (10 bp, 0.34 nm/bp)',
+    keyNote: '64 codons total: 61 code for amino acids, 3 stop codons (UAA, UAG, UGA). AUG codes for Methionine and initiates translation.',
+  },
+  {
+    id: 'fb_bio_plant_1',
+    subject: 'Biology',
+    subtopic: 'Plant Physiology',
+    title: 'Water Potential & C3 vs C4 Energetics',
+    formula: 'Ψ_w = Ψ_s + Ψ_p  |  DPD = OP − TP  |  C3: 18 ATP + 12 NADPH per glucose  |  C4: 30 ATP + 12 NADPH',
+    keyNote: 'RQ (Respiratory Quotient) = CO_2 evolved / O_2 consumed: Carbohydrates = 1, Fats = 0.7, Proteins = 0.9.',
+  },
+  {
+    id: 'fb_bio_cell_1',
+    subject: 'Biology',
+    subtopic: 'Cell Cycle & Division',
+    title: 'DNA Content (C) & Chromosome Number (2n)',
+    formula: 'G1: 2n, 2C  |  S-phase: 2n, 4C  |  Mitosis daughter: 2n, 2C  |  Meiosis I: n, 2C  |  Meiosis II: n, C',
+    keyNote: 'DNA replication occurs in S-phase while histone synthesis also peaks in S-phase; crossing over occurs in Pachytene.',
+  },
+  {
+    id: 'fb_bio_human_1',
+    subject: 'Biology',
+    subtopic: 'Human Physiology (Respiration & Circulation)',
+    title: 'Respiratory Capacities & Cardiac Output',
+    formula: 'VC = TV + IRV + ERV (~4600 mL)  |  TLC = VC + RV  |  Cardiac Output = Stroke Vol × Heart Rate ≈ 5 L/min',
+    keyNote: 'Bohr effect shifts O_2-Hb dissociation curve right (high CO_2, high H⁺, high temp, low pO_2).',
+  },
+  {
+    id: 'fb_bio_ecology_1',
+    subject: 'Biology',
+    subtopic: 'Ecology & Population Biology',
+    title: 'Species-Area & Population Growth Models',
+    formula: 'log S = log C + Z log A  |  Exponential: dN/dt = rN  |  Logistic: dN/dt = rN((K − N)/K)',
+    keyNote: '10% Energy Law (Lindeman): only 10% energy transfers to next trophic level. Z lies 0.1–0.2 normally, 0.6–1.2 on continents.',
+  },
+  {
+    id: 'fb_bio_biotech_1',
+    subject: 'Biology',
+    subtopic: 'Biotechnology Principles',
+    title: 'PCR Amplification & Palindromic Sites',
+    formula: 'DNA copies after n cycles = 2^n  |  Steps: Denaturation (94°C) → Annealing (50–60°C) → Extension (72°C, Taq pol)',
+    keyNote: 'EcoRI recognizes 5′-GAATTC-3′ (sticky ends). pBR322 has amp^R and tet^R selectable markers and ori.',
+  },
+];

@@ -263,6 +263,67 @@ export interface SmartRecommendation {
   chapterId?: string;
 }
 
+export type BroadSubject = 'Physics' | 'Chemistry' | 'Biology';
+
+export interface DailyMcqLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  subject: SubjectName;
+  chapterId: string;
+  chapterName: string;
+  attempted: number;
+  correct: number;
+  incorrect: number;
+  notes: string;
+  createdAt: string;
+}
+
+export interface DailySubjectTargetItem {
+  targetMinutes: number;
+  targetMcqs: number;
+}
+
+export type DailySubjectTargets = Record<BroadSubject, DailySubjectTargetItem>;
+
+export interface WeeklyReportSummary {
+  weekStudyHours: number;
+  prevWeekStudyHours: number;
+  studyHoursDelta: number;
+  chaptersCompletedThisWeek: number;
+  chaptersProgressedThisWeek: number;
+  mcqsAttempted: number;
+  mcqsCorrect: number;
+  mcqAccuracyPct: number;
+  tasksCompleted: number;
+  revisionsCompleted: number;
+}
+
+export interface PreparationIntelligenceSummary {
+  subjectsNeedingAttention: Array<{
+    subject: BroadSubject;
+    completionPct: number;
+    studySharePct: number;
+    reason: string;
+  }>;
+  chaptersPendingRevision: Array<{
+    chapterId: string;
+    chapterName: string;
+    subject: SubjectName;
+    reason: string;
+  }>;
+  weakChaptersByAccuracy: Array<{
+    chapterId: string;
+    chapterName: string;
+    subject: SubjectName;
+    accuracyPct: number;
+    scorePct: number;
+  }>;
+  consistency30dPct: number;
+  activeDaysLast30: number;
+  performanceDeltaPct: number | null;
+  performanceTrendLabel: string;
+}
+
 export type NavPage =
   | 'home'
   | 'syllabus'

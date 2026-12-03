@@ -1,16 +1,20 @@
 import {
+  BroadSubject,
   ChapterDifficulty,
   ChapterReadinessBreakdown,
   ChapterRecord,
   ClassLevel,
+  DailyMcqLog,
   FeasibilityResult,
   MistakeEntry,
+  PreparationIntelligenceSummary,
   RevisionItem,
   SmartRecommendation,
   StudySession,
   StudyTask,
   SubjectName,
   TestRecord,
+  WeeklyReportSummary,
 } from '../types/neet';
 
 export function toLocalDateStr(date: Date = new Date()): string {
@@ -641,4 +645,454 @@ export function getRecentMonthBuckets(
   }
   return result;
 }
+
+export function getDefaultNeetExamDate(targetYear: number): string {
+  const safeYear = Math.max(2025, Math.min(2040, Math.round(targetYear) || 2027));
+  // NEET-UG is traditionally held on the first Sunday of May
+  for (let day = 1; day <= 7; day++) {
+    const dt = new Date(safeYear, 4, day);
+    if (dt.getDay() === 0) {
+      return toLocalDateStr(dt);
+    }
+  }
+  return `${safeYear}-05-03`;
+}
+
+export function calculateCountdownParts(
+  targetDateStr: string,
+  now: Date = new Date()
+): { days: number; hours: number; minutes: number; seconds: number; expired: boolean } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDateStr)) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
+  }
+  const [y, m, d] = targetDateStr.split('-').map(Number);
+  const target = new Date(y, (m || 1) - 1, d || 1, 14, 0, 0, 0); // 2:00 PM exam start
+  const diffMs = target.getTime() - now.getTime();
+  if (Number.isNaN(diffMs) || diffMs <= 0) {
+    return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
+  }
+  const totalSeconds = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return { days, hours, minutes, seconds, expired: false };
+}
+
+export function isChapterRevised(chapter: ChapterRecord, revisions: RevisionItem[]): boolean {
+  const c = chapter.checklist;
+  if (c.revision1 || c.revision2 || c.revision3 || c.finalRevision) return true;
+  return revisions.some((r) => r.chapterId === chapter.id && r.status === 'completed');
+}
+
+export function getBroadSubject(subject: SubjectName): BroadSubject {
+  if (subject === 'Botany' || subject === 'Zoology') return 'Biology';
+  return subject;
+}
+
+export interface HeatmapCell {
+  date: string;
+  minutes: number;
+  hours: number;
+  level: 0 | 1 | 2 | 3 | 4;
+  inFuture: boolean;
+}
+
+export interface StudyHeatmapResult {
+  weeks: HeatmapCell[][];
+  totalHours: number;
+  activeDays: number;
+  totalDays: number;
+  consistencyPct: number;
+}
+
+export function buildStudyHeatmapData(
+  sessions: StudySession[],
+  todayStr: string,
+  weekCount = 18
+): StudyHeatmapResult {
+  const minutesByDate = new Map<string, number>();
+  for (const s of sessions) {
+    const mins = Math.round(s.durationSeconds / 60);
+    if (mins > 0) {
+      minutesByDate.set(s.date, (minutesByDate.get(s.date) || 0) + mins);
+    }
+  }
+
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const todayDt = new Date(ty, (tm || 1) - 1, td || 1);
+  // Align end of grid to the Sunday of the current week (Mon=0 .. Sun=6)
+  const jsDay = todayDt.getDay(); // 0=Sun..6=Sat
+  const offsetFromMon = jsDay === 0 ? 6 : jsDay - 1;
+  const currentWeekMonday = addDays(todayStr, -offsetFromMon);
+  const startMonday = addDays(currentWeekMonday, -(weekCount - 1) * 7);
+
+  const weeks: HeatmapCell[][] = [];
+  let totalMinutes = 0;
+  let activeDays = 0;
+  let elapsedDays = 0;
+
+  for (let w = 0; w < weekCount; w++) {
+    const col: HeatmapCell[] = [];
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(startMonday, w * 7 + d);
+      const inFuture = date > todayStr;
+      const minutes = inFuture ? 0 : minutesByDate.get(date) || 0;
+      const hours = Number((minutes / 60).toFixed(1));
+      let level: 0 | 1 | 2 | 3 | 4 = 0;
+      if (minutes >= 360) level = 4;
+      else if (minutes >= 180) level = 3;
+      else if (minutes >= 60) level = 2;
+      else if (minutes > 0) level = 1;
+
+      if (!inFuture) {
+        elapsedDays += 1;
+        totalMinutes += minutes;
+        if (minutes > 0) activeDays += 1;
+      }
+
+      col.push({ date, minutes, hours, level, inFuture });
+    }
+    weeks.push(col);
+  }
+
+  return {
+    weeks,
+    totalHours: Number((totalMinutes / 60).toFixed(1)),
+    activeDays,
+    totalDays: elapsedDays,
+    consistencyPct: elapsedDays > 0 ? Math.round((activeDays / elapsedDays) * 100) : 0,
+  };
+}
+
+export interface SubjectBalanceEntry {
+  subject: BroadSubject;
+  minutes: number;
+  hours: number;
+  sharePct: number;
+  completionPct: number;
+  completedCount: number;
+  totalCount: number;
+}
+
+export function calculateSubjectBalance(
+  sessions: StudySession[],
+  chapters: ChapterRecord[]
+): SubjectBalanceEntry[] {
+  const sessionMins: Record<BroadSubject, number> = {
+    Physics: 0,
+    Chemistry: 0,
+    Biology: 0,
+  };
+  for (const s of sessions) {
+    const broad = getBroadSubject(s.subject);
+    sessionMins[broad] += Math.round(s.durationSeconds / 60);
+  }
+
+  const totalSessionMins = sessionMins.Physics + sessionMins.Chemistry + sessionMins.Biology;
+  const fallbackMins: Record<BroadSubject, number> = {
+    Physics: 0,
+    Chemistry: 0,
+    Biology: 0,
+  };
+  if (totalSessionMins === 0) {
+    for (const c of chapters) {
+      fallbackMins[getBroadSubject(c.subject)] += c.studyMinutes || 0;
+    }
+  }
+
+  const effectiveMins = totalSessionMins > 0 ? sessionMins : fallbackMins;
+  const totalEffectiveMins =
+    effectiveMins.Physics + effectiveMins.Chemistry + effectiveMins.Biology;
+
+  return (['Physics', 'Chemistry', 'Biology'] as BroadSubject[]).map((broad) => {
+    const subjChapters = chapters.filter((c) => getBroadSubject(c.subject) === broad);
+    const completedCount = subjChapters.filter((c) => c.status === 'Completed').length;
+    const totalCount = subjChapters.length;
+    const completionPct =
+      totalCount > 0
+        ? Math.round(
+            subjChapters.reduce((acc, c) => acc + calculateChapterCompletion(c), 0) / totalCount
+          )
+        : 0;
+    const mins = effectiveMins[broad];
+    return {
+      subject: broad,
+      minutes: mins,
+      hours: Number((mins / 60).toFixed(1)),
+      sharePct: totalEffectiveMins > 0 ? Math.round((mins / totalEffectiveMins) * 100) : 0,
+      completionPct,
+      completedCount,
+      totalCount,
+    };
+  });
+}
+
+export function calculateWeeklyReport(params: {
+  todayStr: string;
+  sessions: StudySession[];
+  chapters: ChapterRecord[];
+  tasks: StudyTask[];
+  revisions: RevisionItem[];
+  mcqLogs: DailyMcqLog[];
+}): WeeklyReportSummary {
+  const { todayStr, sessions, chapters, tasks, revisions, mcqLogs } = params;
+  const weekStart = addDays(todayStr, -6);
+  const prevStart = addDays(todayStr, -13);
+  const prevEnd = addDays(todayStr, -7);
+
+  const weekSecs = sessions
+    .filter((s) => s.date >= weekStart && s.date <= todayStr)
+    .reduce((acc, s) => acc + s.durationSeconds, 0);
+  const prevSecs = sessions
+    .filter((s) => s.date >= prevStart && s.date <= prevEnd)
+    .reduce((acc, s) => acc + s.durationSeconds, 0);
+
+  const weekStudyHours = Number((weekSecs / 3600).toFixed(1));
+  const prevWeekStudyHours = Number((prevSecs / 3600).toFixed(1));
+  const studyHoursDelta = Number((weekStudyHours - prevWeekStudyHours).toFixed(1));
+
+  const chaptersCompletedThisWeek = chapters.filter(
+    (c) =>
+      c.status === 'Completed' &&
+      c.lastStudiedDate >= weekStart &&
+      c.lastStudiedDate <= todayStr
+  ).length;
+
+  const touchedChapterIds = new Set<string>();
+  sessions
+    .filter((s) => s.date >= weekStart && s.date <= todayStr && s.chapterId)
+    .forEach((s) => touchedChapterIds.add(s.chapterId));
+  tasks
+    .filter((t) => t.completed && t.date >= weekStart && t.date <= todayStr && t.chapterId)
+    .forEach((t) => touchedChapterIds.add(t.chapterId));
+  mcqLogs
+    .filter((m) => m.date >= weekStart && m.date <= todayStr && m.chapterId)
+    .forEach((m) => touchedChapterIds.add(m.chapterId));
+
+  const weekMcqs = mcqLogs.filter((m) => m.date >= weekStart && m.date <= todayStr);
+  const loggedAttempted = weekMcqs.reduce((acc, m) => acc + m.attempted, 0);
+  const loggedCorrect = weekMcqs.reduce((acc, m) => acc + m.correct, 0);
+  const taskQuestions = tasks
+    .filter((t) => t.completed && t.date >= weekStart && t.date <= todayStr)
+    .reduce((acc, t) => acc + (t.questionsSolved || 0), 0);
+
+  const mcqsAttempted = loggedAttempted > 0 ? loggedAttempted : taskQuestions;
+  const mcqsCorrect = loggedCorrect;
+  const mcqAccuracyPct =
+    loggedAttempted > 0 ? Math.round((loggedCorrect / loggedAttempted) * 100) : 0;
+
+  const tasksCompleted = tasks.filter(
+    (t) => t.completed && t.date >= weekStart && t.date <= todayStr
+  ).length;
+  const revisionsCompleted = revisions.filter(
+    (r) => r.status === 'completed' && r.completedDate >= weekStart && r.completedDate <= todayStr
+  ).length;
+
+  return {
+    weekStudyHours,
+    prevWeekStudyHours,
+    studyHoursDelta,
+    chaptersCompletedThisWeek,
+    chaptersProgressedThisWeek: touchedChapterIds.size,
+    mcqsAttempted,
+    mcqsCorrect,
+    mcqAccuracyPct,
+    tasksCompleted,
+    revisionsCompleted,
+  };
+}
+
+export function calculatePreparationIntelligence(params: {
+  todayStr: string;
+  chapters: ChapterRecord[];
+  sessions: StudySession[];
+  revisions: RevisionItem[];
+  tests: TestRecord[];
+  mistakes: MistakeEntry[];
+}): PreparationIntelligenceSummary {
+  const { todayStr, chapters, sessions, revisions, tests, mistakes } = params;
+
+  // 1. Subjects requiring more attention (syllabus lag or low recent study share)
+  const recentCutoff = addDays(todayStr, -29);
+  const recentSessions = sessions.filter((s) => s.date >= recentCutoff);
+  const balance = calculateSubjectBalance(
+    recentSessions.length > 0 ? recentSessions : sessions,
+    chapters
+  );
+  const totalMinsAll = balance.reduce((acc, b) => acc + b.minutes, 0);
+  const subjectsNeedingAttention = balance
+    .map((b) => {
+      const targetShare = b.subject === 'Biology' ? 40 : 30;
+      const shareDeficit = totalMinsAll >= 120 ? targetShare - b.sharePct : 0;
+      const lagScore = (100 - b.completionPct) + Math.max(0, shareDeficit) * 1.5;
+      let reason = `${b.completionPct}% syllabus complete`;
+      if (totalMinsAll >= 120 && b.sharePct < targetShare - 8) {
+        reason = `${b.sharePct}% of recent study time (${b.completionPct}% syllabus complete)`;
+      } else if (b.completionPct < 40) {
+        reason = `Only ${b.completionPct}% syllabus completion (${b.completedCount}/${b.totalCount} chapters)`;
+      }
+      return {
+        subject: b.subject,
+        completionPct: b.completionPct,
+        studySharePct: b.sharePct,
+        reason,
+        lagScore,
+      };
+    })
+    .sort((a, b) => b.lagScore - a.lagScore)
+    .slice(0, 2)
+    .map(({ subject, completionPct, studySharePct, reason }) => ({
+      subject,
+      completionPct,
+      studySharePct,
+      reason,
+    }));
+
+  // 2. Chapters pending revision (overdue/due revisions or studied >= 10d ago without revision)
+  const pendingMap = new Map<
+    string,
+    { chapterId: string; chapterName: string; subject: SubjectName; reason: string; priority: number }
+  >();
+  for (const r of revisions) {
+    if (r.status === 'pending' && r.scheduledDate <= todayStr) {
+      const overdueDays = daysBetween(r.scheduledDate, todayStr);
+      const existing = pendingMap.get(r.chapterId);
+      if (!existing || overdueDays > existing.priority) {
+        pendingMap.set(r.chapterId, {
+          chapterId: r.chapterId,
+          chapterName: r.chapterName,
+          subject: r.subject,
+          reason:
+            overdueDays > 0
+              ? `Revision overdue by ${overdueDays}d (Day ${r.intervalDay})`
+              : `Revision due today (Day ${r.intervalDay})`,
+          priority: overdueDays + 10,
+        });
+      }
+    }
+  }
+  for (const ch of chapters) {
+    if (pendingMap.has(ch.id)) continue;
+    if (
+      ch.status !== 'Not Started' &&
+      ch.lastStudiedDate &&
+      daysBetween(ch.lastStudiedDate, todayStr) >= 10 &&
+      !isChapterRevised(ch, revisions)
+    ) {
+      const dAgo = daysBetween(ch.lastStudiedDate, todayStr);
+      pendingMap.set(ch.id, {
+        chapterId: ch.id,
+        chapterName: ch.name,
+        subject: ch.subject,
+        reason: `Studied ${dAgo}d ago with no revision recorded`,
+        priority: dAgo,
+      });
+    }
+  }
+  const chaptersPendingRevision = Array.from(pendingMap.values())
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, 5)
+    .map(({ chapterId, chapterName, subject, reason }) => ({
+      chapterId,
+      chapterName,
+      subject,
+      reason,
+    }));
+
+  // 3. Weak chapters based on mock/chapter test accuracy & score (plus unresolved mistakes tie-in)
+  const chapterTestAgg = new Map<
+    string,
+    {
+      chapterId: string;
+      chapterName: string;
+      subject: SubjectName;
+      accSum: number;
+      scoreSum: number;
+      count: number;
+    }
+  >();
+  for (const t of tests) {
+    if (t.testCategory === 'chapter' && t.chapterId) {
+      const acc = calculateTestAccuracy(t.correctAnswers, t.incorrectAnswers);
+      const score = calculateTestPercentage(t.marksObtained, t.maxMarks);
+      const prev = chapterTestAgg.get(t.chapterId);
+      chapterTestAgg.set(t.chapterId, {
+        chapterId: t.chapterId,
+        chapterName: t.chapterName,
+        subject: t.subject === 'Full Syllabus' ? 'Physics' : t.subject,
+        accSum: (prev?.accSum || 0) + acc,
+        scoreSum: (prev?.scoreSum || 0) + score,
+        count: (prev?.count || 0) + 1,
+      });
+    }
+  }
+  const weakChaptersByAccuracy = Array.from(chapterTestAgg.values())
+    .map((entry) => ({
+      chapterId: entry.chapterId,
+      chapterName: entry.chapterName,
+      subject: entry.subject,
+      accuracyPct: Math.round(entry.accSum / entry.count),
+      scorePct: Math.round(entry.scoreSum / entry.count),
+    }))
+    .filter((item) => item.accuracyPct < 80 || item.scorePct < 70)
+    .sort((a, b) => a.accuracyPct - b.accuracyPct || a.scorePct - b.scorePct)
+    .slice(0, 5);
+
+  // If no chapter tests under 80%, surface chapters with >= 2 unresolved mistakes as diagnostic fallback?
+  // Keep weakChaptersByAccuracy focused on test accuracy so it stays strictly factual.
+  void mistakes;
+
+  // 4. 30-day study consistency
+  const activeDates30 = new Set(
+    sessions
+      .filter((s) => s.durationSeconds >= 60 && s.date >= recentCutoff && s.date <= todayStr)
+      .map((s) => s.date)
+  );
+  const activeDaysLast30 = activeDates30.size;
+  const consistency30dPct = Math.round((activeDaysLast30 / 30) * 100);
+
+  // 5. Performance improvement over time
+  const mockSorted = tests
+    .filter((t) => t.testCategory === 'mock')
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const series =
+    mockSorted.length >= 2
+      ? mockSorted
+      : tests.slice().sort((a, b) => a.date.localeCompare(b.date));
+
+  let performanceDeltaPct: number | null = null;
+  let performanceTrendLabel = 'Log at least 2 tests to measure score progression over time.';
+  if (series.length >= 2) {
+    const mid = Math.floor(series.length / 2);
+    const earlier = series.slice(0, mid);
+    const recent = series.slice(mid);
+    const avgEarlier =
+      earlier.reduce((acc, t) => acc + calculateTestPercentage(t.marksObtained, t.maxMarks), 0) /
+      earlier.length;
+    const avgRecent =
+      recent.reduce((acc, t) => acc + calculateTestPercentage(t.marksObtained, t.maxMarks), 0) /
+      recent.length;
+    performanceDeltaPct = Math.round(avgRecent - avgEarlier);
+    if (performanceDeltaPct > 0) {
+      performanceTrendLabel = `Up +${performanceDeltaPct}% across recent ${mockSorted.length >= 2 ? 'mock tests' : 'tests'} (${Math.round(avgEarlier)}% → ${Math.round(avgRecent)}%).`;
+    } else if (performanceDeltaPct < 0) {
+      performanceTrendLabel = `Down ${performanceDeltaPct}% across recent ${mockSorted.length >= 2 ? 'mock tests' : 'tests'} (${Math.round(avgEarlier)}% → ${Math.round(avgRecent)}%).`;
+    } else {
+      performanceTrendLabel = `Steady at ${Math.round(avgRecent)}% average across recent tests.`;
+    }
+  }
+
+  return {
+    subjectsNeedingAttention,
+    chaptersPendingRevision,
+    weakChaptersByAccuracy,
+    consistency30dPct,
+    activeDaysLast30,
+    performanceDeltaPct,
+    performanceTrendLabel,
+  };
+}
+
 

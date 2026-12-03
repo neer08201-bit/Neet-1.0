@@ -1,24 +1,29 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Flame,
   AlertCircle,
   RotateCcw,
   FolderOpen,
   Timer,
 } from 'lucide-react';
-import { ClassLevel, NavPage } from '../types/neet';
+import { BroadSubject, ClassLevel, NavPage } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import {
   addDays,
+  calculateCountdownParts,
   calculateStudyStreak,
+  calculateSubjectBalance,
   calculateSyllabusProgress,
   daysBetween,
   formatMinutesCompact,
+  getBroadSubject,
+  isChapterRevised,
   toLocalDateStr,
 } from '../utils/calculations';
 import { ProgressRing, SimpleBarChart } from './Charts';
@@ -30,13 +35,42 @@ interface HomeDashboardProps {
 }
 
 export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboardProps) {
-  const { profile, chapters, tasks, sessions, revisions, tests } = useApp();
+  const {
+    profile,
+    chapters,
+    tasks,
+    sessions,
+    revisions,
+    tests,
+    neetExamDate,
+    setNeetExamDate,
+    mcqLogs,
+    subjectTargets,
+  } = useApp();
   const todayStr = toLocalDateStr();
+  const [editingExamDate, setEditingExamDate] = useState(false);
+  const [examDateDraft, setExamDateDraft] = useState(neetExamDate);
+  const [nowTick, setNowTick] = useState(() => new Date());
+
+  useEffect(() => {
+    setExamDateDraft(neetExamDate);
+  }, [neetExamDate]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const countdown = useMemo(
+    () => calculateCountdownParts(neetExamDate, nowTick),
+    [neetExamDate, nowTick]
+  );
 
   const prepDay = Math.max(1, daysBetween(profile.prepStartDate, todayStr) + 1);
   const overall = calculateSyllabusProgress(chapters);
   const class11 = calculateSyllabusProgress(chapters, { classLevel: '11' });
   const class12 = calculateSyllabusProgress(chapters, { classLevel: '12' });
+  const revisedChaptersCount = chapters.filter((c) => isChapterRevised(c, revisions)).length;
 
   const totalMinutes = sessions.reduce((acc, s) => acc + Math.round(s.durationSeconds / 60), 0);
   const todayMinutes = sessions
@@ -46,6 +80,52 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
   const todayTasks = tasks.filter((t) => t.date === todayStr && !t.isBacklog);
   const todayDone = todayTasks.filter((t) => t.completed).length;
   const todayTaskPct = todayTasks.length > 0 ? Math.round((todayDone / todayTasks.length) * 100) : 0;
+
+  const todayMcqs = mcqLogs.filter((m) => m.date === todayStr);
+  const todayMcqAttempted = todayMcqs.reduce((acc, m) => acc + m.attempted, 0);
+  const todayMcqCorrect = todayMcqs.reduce((acc, m) => acc + m.correct, 0);
+  const todayMcqAccPct =
+    todayMcqAttempted > 0 ? Math.round((todayMcqCorrect / todayMcqAttempted) * 100) : 0;
+
+  const subjectBalance = useMemo(
+    () => calculateSubjectBalance(sessions, chapters),
+    [sessions, chapters]
+  );
+
+  const dailyTargetProgress = useMemo(() => {
+    const minsByBroad: Record<BroadSubject, number> = { Physics: 0, Chemistry: 0, Biology: 0 };
+    const mcqsByBroad: Record<BroadSubject, number> = { Physics: 0, Chemistry: 0, Biology: 0 };
+    for (const s of sessions) {
+      if (s.date === todayStr) {
+        minsByBroad[getBroadSubject(s.subject)] += Math.round(s.durationSeconds / 60);
+      }
+    }
+    for (const m of todayMcqs) {
+      mcqsByBroad[getBroadSubject(m.subject)] += m.attempted;
+    }
+    return (['Physics', 'Chemistry', 'Biology'] as BroadSubject[]).map((subj) => {
+      const target = subjectTargets[subj];
+      const doneMins = minsByBroad[subj];
+      const doneMcqs = mcqsByBroad[subj];
+      const minPct = target.targetMinutes > 0 ? Math.min(100, Math.round((doneMins / target.targetMinutes) * 100)) : 100;
+      const mcqPct = target.targetMcqs > 0 ? Math.min(100, Math.round((doneMcqs / target.targetMcqs) * 100)) : 100;
+      const isPending = doneMins < target.targetMinutes || doneMcqs < target.targetMcqs;
+      const bal = subjectBalance.find((b) => b.subject === subj);
+      return {
+        subject: subj,
+        targetMinutes: target.targetMinutes,
+        targetMcqs: target.targetMcqs,
+        doneMins,
+        doneMcqs,
+        minPct,
+        mcqPct,
+        isPending,
+        syllabusPct: bal?.completionPct ?? 0,
+      };
+    });
+  }, [sessions, todayStr, todayMcqs, subjectTargets, subjectBalance]);
+
+  const pendingTargetsCount = dailyTargetProgress.filter((d) => d.isPending).length;
 
   const streak = calculateStudyStreak(sessions, todayStr);
 
@@ -119,19 +199,112 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
         </div>
       </section>
 
-      {/* Primary KPI Summary Grid */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-        <div className="bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160] rounded-2xl p-4 flex items-center justify-between gap-3">
+      {/* NEET Exam Live Countdown Strip */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#EEF4FA] dark:bg-[#1B2C44] flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5 text-[#23395B] dark:text-[#7CC09D]" />
+          </div>
           <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="font-display text-sm sm:text-base font-semibold text-[#253247] dark:text-slate-100">
+                NEET Examination Countdown
+              </h3>
+              <span className="text-xs font-mono text-[#788397] dark:text-slate-400">
+                Target {neetExamDate}
+              </span>
+            </div>
+            <p className="text-xs text-[#788397] dark:text-slate-400">
+              {countdown.expired
+                ? 'Exam target date reached — update target date for your next attempt.'
+                : 'Live countdown to 2:00 PM exam start'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {editingExamDate ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setNeetExamDate(examDateDraft);
+                setEditingExamDate(false);
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="date"
+                value={examDateDraft}
+                onChange={(e) => setExamDateDraft(e.target.value)}
+                aria-label="NEET exam target date"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#243958] bg-white dark:bg-[#0B1526] text-xs font-mono"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-lg bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-medium"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingExamDate(false)}
+                className="px-2 py-1.5 text-xs text-[#788397] dark:text-slate-400"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <>
+              <div
+                data-testid="neet-countdown-clock"
+                className="grid grid-cols-4 gap-2 text-center"
+              >
+                {[
+                  { val: countdown.days, label: 'Days' },
+                  { val: countdown.hours, label: 'Hrs' },
+                  { val: countdown.minutes, label: 'Min' },
+                  { val: countdown.seconds, label: 'Sec' },
+                ].map((unit) => (
+                  <div
+                    key={unit.label}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/80 dark:border-[#243958] min-w-[52px]"
+                  >
+                    <p className="font-mono text-base sm:text-lg font-bold tabular-nums text-[#23395B] dark:text-slate-100 leading-tight">
+                      {String(unit.val).padStart(2, '0')}
+                    </p>
+                    <p className="text-[10px] text-[#788397] dark:text-slate-400 uppercase tracking-wide">
+                      {unit.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingExamDate(true)}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#243958] text-xs font-medium text-[#5276A7] dark:text-[#7CC09D] hover:bg-[#F6F8FB] dark:hover:bg-[#1B2C44]"
+              >
+                Edit Date
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      {/* Primary KPI Summary Grid */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+        <div className="bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160] rounded-2xl p-4 flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <p className="text-xs text-[#5276A7] dark:text-[#8FB3DF] font-medium">Overall Syllabus</p>
             <p className="text-2xl font-mono font-bold tabular-nums text-[#23395B] dark:text-slate-100 mt-1">
               {overall.completionPct}%
             </p>
-            <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums">
-              {overall.completedCount}/{overall.totalCount} done
+            <p className="text-[11px] text-[#788397] dark:text-slate-400 mt-0.5 tabular-nums whitespace-nowrap">
+              {overall.completedCount}/{overall.totalCount} · {revisedChaptersCount} rev
             </p>
           </div>
-          <ProgressRing percentage={overall.completionPct} size={52} strokeWidth={5} />
+          <div className="shrink-0">
+            <ProgressRing percentage={overall.completionPct} size={46} strokeWidth={5} />
+          </div>
         </div>
 
         <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
@@ -154,6 +327,20 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           </p>
         </div>
 
+        <button
+          type="button"
+          onClick={() => onNavigate('my-day')}
+          className="text-left bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] hover:border-[#548B70] dark:hover:border-[#7CC09D] rounded-2xl p-4 transition-colors"
+        >
+          <p className="text-xs text-[#788397] dark:text-slate-400">Daily MCQs</p>
+          <p className="text-2xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
+            {todayMcqAttempted}
+          </p>
+          <p className="text-xs text-[#548B70] dark:text-[#7CC09D] mt-0.5 tabular-nums font-medium">
+            {todayMcqAttempted > 0 ? `${todayMcqAccPct}% accuracy` : 'Log today in My Day'}
+          </p>
+        </button>
+
         <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4">
           <p className="text-xs text-[#788397] dark:text-slate-400">Today&apos;s Tasks</p>
           <p className="text-2xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-100 mt-1">
@@ -164,7 +351,7 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           </p>
         </div>
 
-        <div className="col-span-2 sm:col-span-1 bg-[#E7F3EC] dark:bg-[#13261E] border border-[#C9E4D5] dark:border-[#244A39] rounded-2xl p-4">
+        <div className="bg-[#E7F3EC] dark:bg-[#13261E] border border-[#C9E4D5] dark:border-[#244A39] rounded-2xl p-4">
           <p className="text-xs text-[#548B70] dark:text-[#7CC09D] font-medium">Study Streak</p>
           <div className="flex items-center gap-2 mt-1">
             <Flame className="w-5 h-5 text-[#548B70] dark:text-[#7CC09D]" />
@@ -235,6 +422,83 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
             </div>
           </button>
         ))}
+      </section>
+
+      {/* Subject-Wise Progress & Pending Daily Subject Targets */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+              Subject Progress &amp; Pending Daily Targets
+            </h3>
+            <p className="text-xs text-[#788397] dark:text-slate-400">
+              {pendingTargetsCount === 0
+                ? 'All three subject targets completed today'
+                : `${pendingTargetsCount} subject target(s) still pending today across Physics, Chemistry & Biology`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('my-day')}
+            className="text-xs font-medium text-[#5276A7] dark:text-[#7CC09D] hover:underline whitespace-nowrap"
+          >
+            Update Targets
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {dailyTargetProgress.map((item) => {
+            const theme = getSubjectTheme(item.subject === 'Biology' ? 'Botany' : item.subject);
+            return (
+              <div
+                key={item.subject}
+                className={`p-4 rounded-xl ${theme.cardBg} border ${theme.border} space-y-3`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${theme.dot}`} aria-hidden="true" />
+                    <span className="font-display font-semibold text-sm text-[#253247] dark:text-slate-100">
+                      {item.subject}
+                    </span>
+                  </div>
+                  <span className={`text-xs font-mono font-semibold tabular-nums ${theme.accentText}`}>
+                    {item.syllabusPct}% syllabus
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between text-[#788397] dark:text-slate-400 tabular-nums">
+                    <span>Study target</span>
+                    <span className="font-mono font-medium text-[#253247] dark:text-slate-200">
+                      {formatMinutesCompact(item.doneMins)} / {formatMinutesCompact(item.targetMinutes)}
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${theme.progressBar} rounded-full`}
+                      style={{ width: `${item.minPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between text-[#788397] dark:text-slate-400 tabular-nums">
+                    <span>Daily MCQs</span>
+                    <span className="font-mono font-medium text-[#253247] dark:text-slate-200">
+                      {item.doneMcqs} / {item.targetMcqs} Qs
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-white/80 dark:bg-[#0B1526]/60 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${theme.progressBar} rounded-full`}
+                      style={{ width: `${item.mcqPct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* Chapter Status Strip + Weekly Study Progress Graph */}
