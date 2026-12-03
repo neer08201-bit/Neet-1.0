@@ -1,4 +1,4 @@
-/* NEET Compass PWA Offline Cache & Push Notification Service Worker */
+/* NEET TRACKER PWA Offline Cache & Push Notification Service Worker */
 
 const CACHE_NAME = 'neet-compass-v2';
 const BASE = (() => {
@@ -66,9 +66,9 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'NEET Compass Reminder',
+    title: 'NEET TRACKER Reminder',
     body: 'Time to check your study targets and due revisions.',
-    tag: 'neet-compass-push',
+    tag: 'neet-tracker-push',
     page: 'home',
   };
 
