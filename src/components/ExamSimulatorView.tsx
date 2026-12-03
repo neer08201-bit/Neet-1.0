@@ -27,6 +27,7 @@ import {
 } from '../utils/examEngine';
 import { getSubjectTheme } from '../utils/subjectTheme';
 import { toLocalDateStr } from '../utils/calculations';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 type SimStage = 'setup' | 'active' | 'summary';
 
@@ -57,6 +58,10 @@ export function ExamSimulatorView() {
   const [remainingSec, setRemainingSec] = useState(900);
   const [paletteOpenMobile, setPaletteOpenMobile] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  useBackDismiss(paletteOpenMobile || confirmSubmitOpen, () => {
+    setPaletteOpenMobile(false);
+    setConfirmSubmitOpen(false);
+  });
 
   // Summary state
   const [lastAttempt, setLastAttempt] = useState<ExamAttempt | null>(null);

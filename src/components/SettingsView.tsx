@@ -19,6 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { ThemePreference } from '../types/neet';
 import { BackupValidationPreview, validateBackupPayload } from '../utils/validation';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 interface SettingsViewProps {
   onEditProfile?: () => void;
@@ -62,6 +63,7 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
     fileName: string;
     preview: BackupValidationPreview;
   } | null>(null);
+  useBackDismiss(Boolean(pendingBackup), () => setPendingBackup(null));
   const [restoringBackup, setRestoringBackup] = useState(false);
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { BiologyDiagramItem } from '../data/biologyDiagrams';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 interface BiologyDiagramSvgProps {
   diagram: BiologyDiagramItem;
@@ -229,6 +230,7 @@ export function BiologyDiagramSvg({
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const pinchStartRef = useRef<{ distance: number; zoom: number } | null>(null);
+  useBackDismiss(fullscreen, () => setFullscreen(false));
 
   const getTouchDistance = (touches: React.TouchList) => {
     if (touches.length < 2) return 0;

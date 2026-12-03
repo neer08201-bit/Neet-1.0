@@ -296,6 +296,7 @@ interface AppContextValue {
   mode: WorkspaceMode;
   firebaseUser: User | null;
   loading: boolean;
+  authReady: boolean;
   syncError: string | null;
   clearSyncError: () => void;
   isOnline: boolean;
@@ -450,6 +451,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [authReady, setAuthReady] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() => navigator.onLine);
 
@@ -658,6 +660,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       clearSubs();
+      setAuthReady(true);
       setFirebaseUser(user);
 
       if (!user) {
@@ -812,6 +815,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncError(err instanceof Error ? err.message : 'Failed to connect to cloud workspace.');
         setLoading(false);
       }
+    }, (error) => {
+      setAuthReady(true);
+      setLoading(false);
+      setSyncError(error.message || 'Unable to verify sign-in status.');
     });
 
     return () => {
@@ -2355,6 +2362,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mode,
       firebaseUser,
       loading,
+      authReady,
       syncError,
       clearSyncError,
       isOnline,
@@ -2447,6 +2455,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mode,
       firebaseUser,
       loading,
+      authReady,
       syncError,
       clearSyncError,
       isOnline,

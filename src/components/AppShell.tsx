@@ -33,6 +33,7 @@ import {
 import { NavPage, ThemePreference } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import { toLocalDateStr } from '../utils/calculations';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 interface AppShellProps {
   activePage: NavPage;
@@ -93,6 +94,16 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
   const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
+
+  useBackDismiss(
+    drawerOpen || notifOpen || profileMenuOpen || confirmSignOut,
+    () => {
+      setDrawerOpen(false);
+      setNotifOpen(false);
+      setProfileMenuOpen(false);
+      setConfirmSignOut(false);
+    }
+  );
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -192,7 +203,7 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-[#132033] border-r border-[#DCE5F0] dark:border-[#243752] z-30">
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[#E5ECF4] dark:border-[#243752]">
           <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 shadow-sm">
-            <img src="/Neet-1.0/icons/neet-tracker-logo.png" alt="NEET TRACKER logo" className="w-full h-full object-cover" />
+            <img src="/Neet-1.0/icons/neet-tracker-logo.png" alt="NEET TRACKER logo" width={192} height={192} decoding="async" fetchPriority="high" className="w-full h-full object-cover" />
           </div>
           <span className="font-display font-bold text-base tracking-tight text-[#23395B] dark:text-white whitespace-nowrap">
             NEET TRACKER
@@ -601,7 +612,7 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
             <div className="h-14 px-4 flex items-center justify-between border-b border-[#E5ECF4] dark:border-[#243752]">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg overflow-hidden shrink-0 shadow-sm">
-                  <img src="/Neet-1.0/icons/neet-tracker-logo.png" alt="NEET TRACKER logo" className="w-full h-full object-cover" />
+                  <img src="/Neet-1.0/icons/neet-tracker-logo.png" alt="NEET TRACKER logo" width={192} height={192} decoding="async" fetchPriority="high" className="w-full h-full object-cover" />
                 </div>
                 <span className="font-display font-bold text-sm text-[#23395B] dark:text-white">
                   NEET TRACKER

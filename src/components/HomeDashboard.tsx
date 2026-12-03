@@ -34,6 +34,7 @@ import {
 } from '../utils/calculations';
 import { ProgressRing, SimpleBarChart } from './Charts';
 import { getSubjectTheme } from '../utils/subjectTheme';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 interface HomeDashboardProps {
   onNavigate: (page: NavPage) => void;
@@ -61,6 +62,10 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
   const [examDateDraft, setExamDateDraft] = useState(neetExamDate);
   const [nowTick, setNowTick] = useState(() => new Date());
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  useBackDismiss(customizerOpen || editingExamDate, () => {
+    setCustomizerOpen(false);
+    setEditingExamDate(false);
+  });
 
   useEffect(() => {
     setExamDateDraft(neetExamDate);

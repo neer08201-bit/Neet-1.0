@@ -16,6 +16,7 @@ import {
 import { ChapterDetailView } from './ChapterDetailView';
 import { getSubjectTheme } from '../utils/subjectTheme';
 import { buildInitialChaptersForUser } from '../data/neetSyllabus';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 interface SyllabusViewProps {
   initialClass: ClassLevel;
@@ -42,6 +43,10 @@ export function SyllabusView({
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | ChapterDifficulty>('All');
   const [showAddModal, setShowAddModal] = useState(false);
   const [chapterToDelete, setChapterToDelete] = useState<ChapterRecord | null>(null);
+  useBackDismiss(showAddModal || Boolean(chapterToDelete), () => {
+    setShowAddModal(false);
+    setChapterToDelete(null);
+  });
 
   // Add Chapter Modal State
   const [newName, setNewName] = useState('');

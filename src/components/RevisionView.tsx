@@ -4,6 +4,7 @@ import { ClassLevel, RevisionItem, SubjectName } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import { addDays, toLocalDateStr } from '../utils/calculations';
 import { getSubjectTheme } from '../utils/subjectTheme';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
@@ -38,6 +39,7 @@ export function RevisionView() {
 
   // Recall rating modal state
   const [completingRev, setCompletingRev] = useState<RevisionItem | null>(null);
+  useBackDismiss(Boolean(completingRev), () => setCompletingRev(null));
   const [recallRating, setRecallRating] = useState(4);
   const [revNotes, setRevNotes] = useState('');
 

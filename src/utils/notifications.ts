@@ -58,7 +58,7 @@ export async function registerNotificationServiceWorker(
   }
   if (!swRegistrationPromise) {
     const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-    const swUrl = `${normalizedBase}sw.js`;
+    const swUrl = `${normalizedBase}service-worker.js`;
     swRegistrationPromise = navigator.serviceWorker
       .register(swUrl, { scope: normalizedBase })
       .catch(() => null);

@@ -30,6 +30,7 @@ import {
   getBroadSubject,
   toLocalDateStr,
 } from '../utils/calculations';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 import { validateTaskInput } from '../utils/validation';
 import { getSubjectTheme } from '../utils/subjectTheme';
 
@@ -124,6 +125,7 @@ export function MyDayView() {
 
   // Task completion logging prompt
   const [completingTask, setCompletingTask] = useState<StudyTask | null>(null);
+  useBackDismiss(Boolean(completingTask), () => setCompletingTask(null));
   const [logMinutes, setLogMinutes] = useState('60');
   const [logQuestions, setLogQuestions] = useState('0');
 

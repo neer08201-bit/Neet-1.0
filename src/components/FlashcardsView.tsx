@@ -16,6 +16,7 @@ import { useApp } from '../context/AppContext';
 import { computeFlashcardStats, filterFlashcardsForStudy } from '../utils/advancedAnalytics';
 import { validateFlashcardInput } from '../utils/validation';
 import { getSubjectTheme } from '../utils/subjectTheme';
+import { useBackDismiss } from '../hooks/useBackDismiss';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
@@ -40,6 +41,7 @@ export function FlashcardsView() {
 
   // Create / Edit modal state
   const [formOpen, setFormOpen] = useState(false);
+  useBackDismiss(formOpen, () => setFormOpen(false));
   const [editingCard, setEditingCard] = useState<FlashcardItem | null>(null);
   const [classLevel, setClassLevel] = useState<ClassLevel>('11');
   const [subject, setSubject] = useState<SubjectName>('Physics');

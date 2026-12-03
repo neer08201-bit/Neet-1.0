@@ -14,6 +14,7 @@
     <meta name="msapplication-TileColor" content="#0B1930" />
     <link rel="manifest" href="./manifest.json" />
     <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+    <link rel="preload" href="./icons/neet-tracker-logo.png" as="image" type="image/png" />
     <meta
       name="description"
       content="Complete NEET-UG preparation workspace for Class 11 and Class 12 aspirants with syllabus tracking, daily planner, focus timer, spaced revision, mock test analytics, and mistake notebook."
@@ -31,6 +32,22 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <style>
+      html, body, #root { min-height: 100%; }
+      html, body { background: #F6F8FB; }
+      body { margin: 0; color: #253247; }
+      html.dark, html.dark body { background: #0B1526; color: #EBF1F8; }
+      #root { min-height: 100vh; }
+    </style>
+    <script>
+      try {
+        const theme = localStorage.getItem('neet_compass_theme_v1') || 'light';
+        const dark = theme === 'dark' || (
+          theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches
+        );
+        if (dark) document.documentElement.classList.add('dark');
+      } catch { /* Keep the light default when storage is unavailable. */ }
+    </script>
   </head>
   <body class="bg-[#F6F8FB] text-[#253247] dark:bg-[#0B1526] dark:text-[#EBF1F8] antialiased selection:bg-[#548B70]/20 selection:text-[#23395B] dark:selection:text-emerald-200">
     <div id="root"></div>
