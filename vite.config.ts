@@ -26,6 +26,15 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const indexPath = path.resolve(distDir, 'index.html');
+          if (fs.existsSync(indexPath)) {
+            const indexHtml = fs.readFileSync(indexPath, 'utf8');
+            const fixedIndexHtml = indexHtml.replace(
+              /<link rel="manifest" href="[^"]+"\s*\/>/,
+              '<link rel="manifest" href="./manifest.json">',
+            );
+            fs.writeFileSync(indexPath, fixedIndexHtml);
+          }
         },
       },
     ],

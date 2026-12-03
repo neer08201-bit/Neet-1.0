@@ -1,0 +1,34 @@
+{
+  "name": "NEET TRACKER",
+  "short_name": "NEET TRACKER",
+  "description": "A focused NEET-UG preparation workspace for planning study, revision, and test progress.",
+  "start_url": "/Neet-1.0/",
+  "scope": "/Neet-1.0/",
+  "id": "/Neet-1.0/",
+  "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "portrait-primary",
+  "background_color": "#0B1930",
+  "theme_color": "#0B1930",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

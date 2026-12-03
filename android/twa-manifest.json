@@ -24,7 +24,7 @@
   "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://neer08201-bit.github.io/Neet-1.0/manifest.webmanifest",
+  "webManifestUrl": "https://neer08201-bit.github.io/Neet-1.0/manifest.json",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {

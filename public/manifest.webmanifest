@@ -6,21 +6,27 @@
   "scope": "/Neet-1.0/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#F6F8FB",
-  "theme_color": "#23395B",
+  "background_color": "#0B1930",
+  "theme_color": "#0B1930",
   "categories": ["education", "productivity"],
   "icons": [
     {
       "src": "/Neet-1.0/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/Neet-1.0/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+    ,{
+      "src": "/Neet-1.0/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
