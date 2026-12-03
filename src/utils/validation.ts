@@ -369,3 +369,85 @@ export function sanitizeResourceForSave(res: ResourceItem): ResourceItem {
     fileName: sanitizeText(res.fileName, 255),
   };
 }
+
+export function validateFlashcardInput(input: {
+  chapterId: string;
+  question: string;
+  answer: string;
+}): string | null {
+  if (!input.chapterId) return 'Please select a chapter for this flashcard.';
+  if (input.question.trim().length < 3) return 'Please enter a flashcard question or prompt (at least 3 characters).';
+  if (input.answer.trim().length < 1) return 'Please enter the answer side for this flashcard.';
+  return null;
+}
+
+export function validateBookmarkInput(input: {
+  chapterId: string;
+  questionText: string;
+}): string | null {
+  if (!input.chapterId) return 'Please select a chapter for this bookmark.';
+  if (input.questionText.trim().length < 3) return 'Please enter the bookmarked question text.';
+  return null;
+}
+
+export interface BackupValidationPreview {
+  exportedAt: string;
+  appLabel: string;
+  chaptersCount: number;
+  tasksCount: number;
+  sessionsCount: number;
+  revisionsCount: number;
+  testsCount: number;
+  mistakesCount: number;
+  resourcesCount: number;
+  flashcardsCount: number;
+  bookmarksCount: number;
+  examAttemptsCount: number;
+}
+
+export function validateBackupPayload(jsonStr: string): BackupValidationPreview {
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+  } catch {
+    throw new Error('The selected file is not valid JSON.');
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Backup JSON must be a structured object.');
+  }
+
+  const data = (parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed) as Record<
+    string,
+    unknown
+  >;
+  const profile = data.profile as Record<string, unknown> | undefined;
+  const chapters = data.chapters;
+
+  if (!profile || typeof profile !== 'object' || !Array.isArray(chapters)) {
+    throw new Error('Invalid NEET TRACKER backup: missing student profile or syllabus chapters.');
+  }
+  if (chapters.length === 0) {
+    throw new Error('Invalid NEET TRACKER backup: syllabus chapter list cannot be empty.');
+  }
+
+  const extras = (parsed.extras && typeof parsed.extras === 'object'
+    ? parsed.extras
+    : {}) as Record<string, unknown>;
+
+  const arrLen = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+
+  return {
+    exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : 'Unknown date',
+    appLabel: typeof parsed.app === 'string' ? parsed.app : 'NEET TRACKER',
+    chaptersCount: chapters.length,
+    tasksCount: arrLen(data.tasks),
+    sessionsCount: arrLen(data.sessions),
+    revisionsCount: arrLen(data.revisions),
+    testsCount: arrLen(data.tests),
+    mistakesCount: arrLen(data.mistakes),
+    resourcesCount: arrLen(data.resources),
+    flashcardsCount: arrLen(extras.flashcards),
+    bookmarksCount: arrLen(extras.bookmarks),
+    examAttemptsCount: arrLen(extras.examAttempts),
+  };
+}

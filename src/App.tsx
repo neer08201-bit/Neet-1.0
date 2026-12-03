@@ -16,6 +16,9 @@ import { TestsView } from './components/TestsView';
 import { MistakesView } from './components/MistakesView';
 import { RevisionView } from './components/RevisionView';
 import { ResourcesView } from './components/ResourcesView';
+import { FlashcardsView } from './components/FlashcardsView';
+import { BookmarksView } from './components/BookmarksView';
+import { ExamSimulatorView } from './components/ExamSimulatorView';
 import { SettingsView } from './components/SettingsView';
 import { ChapterRecord, ClassLevel, NavPage } from './types/neet';
 
@@ -27,8 +30,11 @@ const VALID_NAV_PAGES: NavPage[] = [
   'progress',
   'planner',
   'revision',
+  'flashcards',
+  'exam-sim',
   'tests',
   'mistakes',
+  'bookmarks',
   'resources',
   'settings',
   'profile',
@@ -148,8 +154,13 @@ function WorkspaceRouter() {
         <ProgressView onNavigate={handleNavigate} onOpenChapter={handleOpenChapter} />
       )}
       {activePage === 'planner' && <PlannerView />}
-      {activePage === 'tests' && <TestsView />}
+      {activePage === 'tests' && (
+        <TestsView onOpenExamSimulator={() => handleNavigate('exam-sim')} />
+      )}
       {activePage === 'mistakes' && <MistakesView />}
+      {activePage === 'bookmarks' && <BookmarksView />}
+      {activePage === 'flashcards' && <FlashcardsView />}
+      {activePage === 'exam-sim' && <ExamSimulatorView />}
       {activePage === 'revision' && <RevisionView />}
       {activePage === 'resources' && <ResourcesView />}
       {activePage === 'settings' && (

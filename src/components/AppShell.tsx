@@ -25,6 +25,10 @@ import {
   HelpCircle,
   LogOut,
   ChevronDown,
+  Layers,
+  Bookmark,
+  PlayCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { NavPage, ThemePreference } from '../types/neet';
 import { useApp } from '../context/AppContext';
@@ -48,8 +52,11 @@ const PRIMARY_TABS: Array<{ id: NavPage; label: string; icon: React.ComponentTyp
 const SECONDARY_TABS: Array<{ id: NavPage; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'planner', label: 'Planner', icon: CalendarDays },
   { id: 'revision', label: 'Revision', icon: RotateCcw },
+  { id: 'flashcards', label: 'Flashcards', icon: Layers },
+  { id: 'exam-sim', label: 'Exam Simulator', icon: PlayCircle },
   { id: 'tests', label: 'Tests', icon: ClipboardCheck },
   { id: 'mistakes', label: 'Mistake Notebook', icon: AlertCircle },
+  { id: 'bookmarks', label: 'Bookmarks', icon: Bookmark },
   { id: 'resources', label: 'Resources', icon: FolderOpen },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -74,6 +81,9 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
     notifPrefs,
     notificationPermission,
     enableBrowserPushNotifications,
+    pendingSyncCount,
+    lastSyncNotice,
+    clearLastSyncNotice,
     signOutWorkspace,
   } = useApp();
 
@@ -287,9 +297,17 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
               {currentTitle}
             </h1>
             {!isOnline && (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap">
+              <span
+                data-testid="offline-indicator"
+                className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap"
+              >
                 <WifiOff className="w-3.5 h-3.5" />
-                Offline
+                Offline{pendingSyncCount > 0 ? ` · ${pendingSyncCount} queued` : ' · Cached tools ready'}
+              </span>
+            )}
+            {isOnline && pendingSyncCount > 0 && (
+              <span className="text-xs font-medium text-[#5276A7] dark:text-[#8FB3DF] whitespace-nowrap">
+                Syncing {pendingSyncCount}...
               </span>
             )}
           </div>
@@ -552,6 +570,22 @@ export function AppShell({ activePage, onNavigate, onEditProfile, children }: Ap
 
         {/* Scrollable Workspace Body */}
         <main className="flex-1 px-4 py-5 lg:px-8 lg:py-7 pb-24 lg:pb-10 max-w-7xl w-full mx-auto">
+          {lastSyncNotice && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-[#E7F3EC] dark:bg-[#13261E] border border-[#C9E4D5] dark:border-[#244A39] flex items-center justify-between gap-3 text-xs text-[#2E5C47] dark:text-[#7CC09D]">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                {lastSyncNotice}
+              </span>
+              <button
+                type="button"
+                onClick={clearLastSyncNotice}
+                aria-label="Dismiss sync notice"
+                className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           {children}
         </main>
       </div>

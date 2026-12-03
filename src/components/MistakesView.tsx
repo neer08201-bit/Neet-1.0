@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Bookmark, Plus, Trash2 } from 'lucide-react';
 import {
   ClassLevel,
   MistakeCategory,
@@ -24,7 +24,9 @@ const CATEGORIES: MistakeCategory[] = [
 const STATUSES: MistakeStatus[] = ['Needs Revision', 'Reattempted', 'Resolved'];
 
 export function MistakesView() {
-  const { chapters, mistakes, addMistake, updateMistakeStatus, deleteMistake } = useApp();
+  const { chapters, mistakes, bookmarks, addMistake, updateMistakeStatus, deleteMistake, addBookmark } =
+    useApp();
+  const [bookmarkFeedbackId, setBookmarkFeedbackId] = useState<string | null>(null);
 
   // Form state
   const [classLevel, setClassLevel] = useState<ClassLevel>('11');
@@ -295,6 +297,41 @@ export function MistakesView() {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {(() => {
+                        const alreadyBookmarked = bookmarks.some(
+                          (b) =>
+                            b.chapterId === m.chapterId &&
+                            b.questionText.toLowerCase() === m.topicOrQuestion.trim().toLowerCase()
+                        );
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              addBookmark({
+                                classLevel: m.classLevel,
+                                subject: m.subject,
+                                chapterId: m.chapterId,
+                                chapterName: m.chapterName,
+                                questionText: m.topicOrQuestion,
+                                answerOrSolution: m.correctConcept || m.explanation,
+                                source: 'Mistake',
+                                note: `${m.category} (${m.dateRecorded})`,
+                              });
+                              setBookmarkFeedbackId(m.id);
+                              window.setTimeout(() => setBookmarkFeedbackId(null), 1800);
+                            }}
+                            aria-label={`Bookmark mistake ${m.topicOrQuestion}`}
+                            title={alreadyBookmarked ? 'Already bookmarked' : 'Bookmark question'}
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              alreadyBookmarked || bookmarkFeedbackId === m.id
+                                ? 'text-[#548B70] dark:text-[#7CC09D]'
+                                : 'text-slate-400 hover:text-[#23395B] dark:hover:text-[#7CC09D]'
+                            }`}
+                          >
+                            <Bookmark className="w-4 h-4" />
+                          </button>
+                        );
+                      })()}
                       <select
                         value={m.status}
                         onChange={(e) => updateMistakeStatus(m.id, e.target.value as MistakeStatus)}

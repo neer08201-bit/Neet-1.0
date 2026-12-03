@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Play, Plus, Trash2 } from 'lucide-react';
 import { ClassLevel, SubjectName } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import {
@@ -13,7 +13,11 @@ import { getSubjectTheme } from '../utils/subjectTheme';
 
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
-export function TestsView() {
+interface TestsViewProps {
+  onOpenExamSimulator?: () => void;
+}
+
+export function TestsView({ onOpenExamSimulator }: TestsViewProps) {
   const { chapters, tests, addTestRecord, deleteTestRecord } = useApp();
   const [section, setSection] = useState<'mock' | 'chapter'>('mock');
 
@@ -177,29 +181,42 @@ export function TestsView() {
   return (
     <div className="space-y-6">
       {/* Section Switcher: Full Mock Tests vs Chapter Tests */}
-      <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl w-fit">
-        <button
-          type="button"
-          onClick={() => handleSwitchSection('mock')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
-            section === 'mock'
-              ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
-              : 'text-[#788397] dark:text-slate-300'
-          }`}
-        >
-          Full Mock Tests ({mockTests.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSwitchSection('chapter')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
-            section === 'chapter'
-              ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
-              : 'text-[#788397] dark:text-slate-300'
-          }`}
-        >
-          Chapter Tests ({chapterTests.length})
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 bg-[#EEF4FA] dark:bg-[#1B2C44] rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => handleSwitchSection('mock')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              section === 'mock'
+                ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                : 'text-[#788397] dark:text-slate-300'
+            }`}
+          >
+            Full Mock Tests ({mockTests.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchSection('chapter')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              section === 'chapter'
+                ? 'bg-[#23395B] text-white dark:bg-[#548B70]'
+                : 'text-[#788397] dark:text-slate-300'
+            }`}
+          >
+            Chapter Tests ({chapterTests.length})
+          </button>
+        </div>
+
+        {onOpenExamSimulator && (
+          <button
+            type="button"
+            onClick={onOpenExamSimulator}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#23395B]/20 dark:border-[#7CC09D]/40 bg-white dark:bg-[#132033] text-xs font-semibold text-[#23395B] dark:text-[#7CC09D] hover:bg-[#EEF4FA] dark:hover:bg-[#1B2C44]"
+          >
+            <Play className="w-3.5 h-3.5" />
+            Launch Timed Exam Simulator
+          </button>
+        )}
       </div>
 
       {/* Subject-Wise Mock & Accuracy Analyzer Strip */}

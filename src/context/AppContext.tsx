@@ -40,9 +40,15 @@ import {
   ClassLevel,
   DailyMcqLog,
   DailySubjectTargets,
+  DashboardWidgetPref,
+  ExamAttempt,
+  FlashcardItem,
   MistakeEntry,
   MistakeStatus,
   NotificationPreferences,
+  OfflineQueueItem,
+  OfflineSyncCollection,
+  QuestionBookmark,
   ResourceItem,
   RevisionItem,
   StudySession,
@@ -52,6 +58,8 @@ import {
   ThemePreference,
   UserProfile,
 } from '../types/neet';
+import { STARTER_FLASHCARDS } from '../data/flashcardsSeed';
+import { enqueueOfflineSyncOp } from '../utils/advancedAnalytics';
 import {
   buildRevisionScheduleItems,
   calculateChapterCompletion,
@@ -66,6 +74,7 @@ import {
   sanitizeTaskForSave,
   sanitizeTestForSave,
   sanitizeUserProfileForSave,
+  validateBackupPayload,
 } from '../utils/validation';
 
 import {
@@ -88,6 +97,43 @@ const NOTIF_PREFS_KEY = 'neet_compass_notif_prefs_v1';
 const LAST_PUSH_DATE_KEY = 'neet_compass_last_push_date_v1';
 const THEME_STORAGE_KEY = 'neet_compass_theme_v1';
 const EXTRAS_STORAGE_PREFIX = 'zoon_workspace_extras_v1_';
+const SYNC_QUEUE_PREFIX = 'neet_tracker_sync_queue_v1_';
+
+export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetPref[] = [
+  { id: 'countdown', label: 'NEET Exam Countdown', visible: true },
+  { id: 'kpis', label: 'Key Preparation KPIs', visible: true },
+  { id: 'classCards', label: 'Class 11 & Class 12 Cards', visible: true },
+  { id: 'subjectTargets', label: 'Subject Progress & Daily Targets', visible: true },
+  { id: 'weeklyProgress', label: 'Weekly Study Hours Chart', visible: true },
+  { id: 'chapterOverview', label: 'Chapter Status & Study Tools', visible: true },
+  { id: 'revisionsAndTests', label: 'Upcoming Revisions & Tests', visible: true },
+];
+
+function normalizeDashboardLayout(raw?: DashboardWidgetPref[] | null): DashboardWidgetPref[] {
+  const defaultMap = new Map(DEFAULT_DASHBOARD_WIDGETS.map((w) => [w.id, w]));
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w }));
+  }
+  const seen = new Set<string>();
+  const result: DashboardWidgetPref[] = [];
+  for (const item of raw) {
+    if (item && defaultMap.has(item.id) && !seen.has(item.id)) {
+      seen.add(item.id);
+      const def = defaultMap.get(item.id)!;
+      result.push({
+        id: def.id,
+        label: def.label,
+        visible: typeof item.visible === 'boolean' ? item.visible : def.visible,
+      });
+    }
+  }
+  for (const def of DEFAULT_DASHBOARD_WIDGETS) {
+    if (!seen.has(def.id)) {
+      result.push({ ...def });
+    }
+  }
+  return result;
+}
 
 interface WorkspaceExtras {
   neetExamDate?: string;
@@ -95,6 +141,11 @@ interface WorkspaceExtras {
   subjectTargets: DailySubjectTargets;
   focusBreakDate: string;
   focusBreakSecondsToday: number;
+  flashcards: FlashcardItem[];
+  flashcardsInitialized: boolean;
+  bookmarks: QuestionBookmark[];
+  examAttempts: ExamAttempt[];
+  dashboardLayout: DashboardWidgetPref[];
 }
 
 const DEFAULT_SUBJECT_TARGETS: DailySubjectTargets = {
@@ -113,10 +164,21 @@ function readWorkspaceExtras(scopeKey: string): WorkspaceExtras {
         subjectTargets: { ...DEFAULT_SUBJECT_TARGETS },
         focusBreakDate: today,
         focusBreakSecondsToday: 0,
+        flashcards: STARTER_FLASHCARDS.map((c) => ({ ...c })),
+        flashcardsInitialized: true,
+        bookmarks: [],
+        examAttempts: [],
+        dashboardLayout: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
       };
     }
     const parsed = JSON.parse(raw) as Partial<WorkspaceExtras>;
     const sameDay = parsed.focusBreakDate === today;
+    const hasInitFlag = typeof parsed.flashcardsInitialized === 'boolean';
+    const flashcards = Array.isArray(parsed.flashcards)
+      ? parsed.flashcards
+      : hasInitFlag
+        ? []
+        : STARTER_FLASHCARDS.map((c) => ({ ...c }));
     return {
       neetExamDate:
         typeof parsed.neetExamDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.neetExamDate)
@@ -139,6 +201,11 @@ function readWorkspaceExtras(scopeKey: string): WorkspaceExtras {
       },
       focusBreakDate: today,
       focusBreakSecondsToday: sameDay ? Math.max(0, Number(parsed.focusBreakSecondsToday) || 0) : 0,
+      flashcards,
+      flashcardsInitialized: true,
+      bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+      examAttempts: Array.isArray(parsed.examAttempts) ? parsed.examAttempts : [],
+      dashboardLayout: normalizeDashboardLayout(parsed.dashboardLayout),
     };
   } catch {
     return {
@@ -146,7 +213,23 @@ function readWorkspaceExtras(scopeKey: string): WorkspaceExtras {
       subjectTargets: { ...DEFAULT_SUBJECT_TARGETS },
       focusBreakDate: today,
       focusBreakSecondsToday: 0,
+      flashcards: STARTER_FLASHCARDS.map((c) => ({ ...c })),
+      flashcardsInitialized: true,
+      bookmarks: [],
+      examAttempts: [],
+      dashboardLayout: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
     };
+  }
+}
+
+function readOfflineQueue(scopeKey: string): OfflineQueueItem[] {
+  try {
+    const raw = localStorage.getItem(`${SYNC_QUEUE_PREFIX}${scopeKey}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OfflineQueueItem[]) : [];
+  } catch {
+    return [];
   }
 }
 
@@ -315,6 +398,38 @@ interface AppContextValue {
   focusBreakSecondsToday: number;
   addFocusBreakSeconds: (seconds: number) => void;
 
+  // Flashcards, Bookmarks, Exam Simulator, Dashboard Customization & Offline Sync
+  flashcards: FlashcardItem[];
+  addFlashcard: (input: {
+    classLevel: ClassLevel;
+    subject: SubjectName;
+    chapterId: string;
+    chapterName: string;
+    question: string;
+    answer: string;
+  }) => void;
+  updateFlashcard: (
+    id: string,
+    patch: Partial<Pick<FlashcardItem, 'question' | 'answer' | 'classLevel' | 'subject' | 'chapterId' | 'chapterName'>>
+  ) => void;
+  deleteFlashcard: (id: string) => void;
+  reviewFlashcard: (id: string, known: boolean) => void;
+
+  bookmarks: QuestionBookmark[];
+  addBookmark: (input: Omit<QuestionBookmark, 'id' | 'createdAt'>) => boolean;
+  removeBookmark: (id: string) => void;
+
+  examAttempts: ExamAttempt[];
+  addExamAttempt: (attempt: ExamAttempt) => void;
+
+  dashboardLayout: DashboardWidgetPref[];
+  updateDashboardLayout: (layout: DashboardWidgetPref[]) => void;
+  resetDashboardLayout: () => void;
+
+  pendingSyncCount: number;
+  lastSyncNotice: string | null;
+  clearLastSyncNotice: () => void;
+
   // Backup / Restore
   exportBackupJson: () => string;
   importBackupJson: (jsonStr: string) => Promise<void>;
@@ -346,6 +461,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const extrasScopeKey =
     mode === 'firebase' && firebaseUser ? `fb_${firebaseUser.uid}` : `${mode}_${workspace.profile.uid}`;
   const [extras, setExtras] = useState<WorkspaceExtras>(() => readWorkspaceExtras(extrasScopeKey));
+  const extrasRef = useRef<WorkspaceExtras>(extras);
+  extrasRef.current = extras;
 
   useEffect(() => {
     setExtras(readWorkspaceExtras(extrasScopeKey));
@@ -355,6 +472,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (mode === 'unselected') return;
     localStorage.setItem(`${EXTRAS_STORAGE_PREFIX}${extrasScopeKey}`, JSON.stringify(extras));
   }, [mode, extrasScopeKey, extras]);
+
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>(() =>
+    readOfflineQueue(extrasScopeKey)
+  );
+  const [lastSyncNotice, setLastSyncNotice] = useState<string | null>(null);
+  const clearLastSyncNotice = useCallback(() => setLastSyncNotice(null), []);
+
+  useEffect(() => {
+    setOfflineQueue(readOfflineQueue(extrasScopeKey));
+  }, [extrasScopeKey]);
+
+  useEffect(() => {
+    if (mode === 'unselected') return;
+    localStorage.setItem(`${SYNC_QUEUE_PREFIX}${extrasScopeKey}`, JSON.stringify(offlineQueue));
+  }, [mode, extrasScopeKey, offlineQueue]);
+
+  const queueOfflineWrite = useCallback(
+    (
+      collectionName: OfflineSyncCollection,
+      docId: string,
+      action: 'set' | 'update' | 'delete',
+      data?: Record<string, unknown>
+    ) => {
+      setOfflineQueue((prev) =>
+        enqueueOfflineSyncOp(prev, {
+          opKey: `${collectionName}:${docId}`,
+          collectionName,
+          docId,
+          action,
+          data,
+          queuedAt: new Date().toISOString(),
+        })
+      );
+    },
+    []
+  );
 
   const [notifPrefs, setNotifPrefsState] = useState<NotificationPreferences>(() => {
     try {
@@ -768,6 +921,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const currentUid = isFirebase ? firebaseUser!.uid : workspace.profile.uid;
   const needsProfileSetup = isFirebase && !loading && !workspace.profile.profileCompleted;
 
+  const safeFirestoreOp = useCallback(
+    async (
+      collectionName: OfflineSyncCollection,
+      docId: string,
+      action: 'set' | 'update' | 'delete',
+      exec: () => Promise<void>,
+      payloadData?: Record<string, unknown>
+    ) => {
+      if (!isFirebase) return;
+      if (!isOnline) {
+        queueOfflineWrite(collectionName, docId, action, payloadData);
+        return;
+      }
+      try {
+        await exec();
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (!navigator.onLine || code === 'unavailable') {
+          queueOfflineWrite(collectionName, docId, action, payloadData);
+        } else {
+          handleFirestoreError(err, OperationType.WRITE, `users/${currentUid}/${collectionName}/${docId}`);
+        }
+      }
+    },
+    [isFirebase, isOnline, queueOfflineWrite, currentUid]
+  );
+
   const uploadAvatar = useCallback(
     async (file: File): Promise<string> => {
       if (isFirebase) {
@@ -983,19 +1163,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/chapters/${chapterId}`;
-        try {
-          await updateDoc(doc(db, path), {
-            checklist: nextChecklist,
-            status: nextStatus,
-            lastStudiedDate: nextLastStudied,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, path);
-        }
+        const payload = {
+          checklist: nextChecklist,
+          status: nextStatus,
+          lastStudiedDate: nextLastStudied,
+        };
+        await safeFirestoreOp(
+          'chapters',
+          chapterId,
+          'update',
+          () => updateDoc(doc(db, path), { ...payload, updatedAt: serverTimestamp() }),
+          payload
+        );
       }
     },
-    [workspace.chapters, isFirebase, currentUid]
+    [workspace.chapters, isFirebase, currentUid, safeFirestoreOp]
   );
 
   const toggleChapterTopic = useCallback(
@@ -1118,18 +1300,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/chapters/${chapterId}`;
-        try {
-          await updateDoc(doc(db, path), {
-            status,
-            lastStudiedDate,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, path);
-        }
+        const payload = { status, lastStudiedDate };
+        await safeFirestoreOp(
+          'chapters',
+          chapterId,
+          'update',
+          () => updateDoc(doc(db, path), { ...payload, updatedAt: serverTimestamp() }),
+          payload
+        );
       }
     },
-    [workspace.chapters, isFirebase, currentUid]
+    [workspace.chapters, isFirebase, currentUid, safeFirestoreOp]
   );
 
   const updateChapterMeta = useCallback(
@@ -1287,18 +1468,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/tasks/${id}`;
-        try {
-          await setDoc(doc(db, path), {
-            ...clean,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+        await safeFirestoreOp(
+          'tasks',
+          id,
+          'set',
+          () =>
+            setDoc(doc(db, path), {
+              ...clean,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+          clean as unknown as Record<string, unknown>
+        );
       }
     },
-    [currentUid, isFirebase]
+    [currentUid, isFirebase, safeFirestoreOp]
   );
 
   const toggleTaskCompletion = useCallback(
@@ -1345,31 +1529,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const taskPath = `users/${currentUid}/tasks/${taskId}`;
-        try {
-          await updateDoc(doc(db, taskPath), {
-            completed: nextCompleted,
-            actualMinutes: nextActual,
-            questionsSolved: nextQuestions,
-            isBacklog: nextBacklog,
-            updatedAt: serverTimestamp(),
-          });
-          const ch = workspace.chapters.find((c) => c.id === task.chapterId);
-          if (ch) {
-            const qDelta = nextCompleted ? nextQuestions : -(task.questionsSolved || 0);
-            const chPath = `users/${currentUid}/chapters/${ch.id}`;
-            await updateDoc(doc(db, chPath), {
-              questionsSolved: Math.max(0, (ch.questionsSolved || 0) + qDelta),
-              lastStudiedDate: nextCompleted ? toLocalDateStr() : ch.lastStudiedDate,
-              status: nextCompleted && ch.status === 'Not Started' ? 'In Progress' : ch.status,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, taskPath);
+        const taskPayload = {
+          completed: nextCompleted,
+          actualMinutes: nextActual,
+          questionsSolved: nextQuestions,
+          isBacklog: nextBacklog,
+        };
+        await safeFirestoreOp(
+          'tasks',
+          taskId,
+          'update',
+          () => updateDoc(doc(db, taskPath), { ...taskPayload, updatedAt: serverTimestamp() }),
+          taskPayload
+        );
+        const ch = workspace.chapters.find((c) => c.id === task.chapterId);
+        if (ch) {
+          const qDelta = nextCompleted ? nextQuestions : -(task.questionsSolved || 0);
+          const chPath = `users/${currentUid}/chapters/${ch.id}`;
+          const chPayload = {
+            questionsSolved: Math.max(0, (ch.questionsSolved || 0) + qDelta),
+            lastStudiedDate: nextCompleted ? toLocalDateStr() : ch.lastStudiedDate,
+            status: nextCompleted && ch.status === 'Not Started' ? 'In Progress' : ch.status,
+          };
+          await safeFirestoreOp(
+            'chapters',
+            ch.id,
+            'update',
+            () => updateDoc(doc(db, chPath), { ...chPayload, updatedAt: serverTimestamp() }),
+            chPayload
+          );
         }
       }
     },
-    [workspace.tasks, workspace.chapters, isFirebase, currentUid]
+    [workspace.tasks, workspace.chapters, isFirebase, currentUid, safeFirestoreOp]
   );
 
   const updateTask = useCallback(
@@ -1455,14 +1647,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setWorkspace((prev) => ({ ...prev, tasks: prev.tasks.filter((t) => t.id !== taskId) }));
       if (isFirebase) {
         const path = `users/${currentUid}/tasks/${taskId}`;
-        try {
-          await deleteDoc(doc(db, path));
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, path);
-        }
+        await safeFirestoreOp('tasks', taskId, 'delete', () => deleteDoc(doc(db, path)));
       }
     },
-    [isFirebase, currentUid]
+    [isFirebase, currentUid, safeFirestoreOp]
   );
 
   // Study Sessions (Focus Timer)
@@ -1494,26 +1682,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const sessPath = `users/${currentUid}/sessions/${id}`;
-        try {
-          await setDoc(doc(db, sessPath), {
-            ...clean,
-            createdAt: serverTimestamp(),
-          });
-          if (ch) {
-            const chPath = `users/${currentUid}/chapters/${ch.id}`;
-            await updateDoc(doc(db, chPath), {
-              studyMinutes: Number(((ch.studyMinutes || 0) + addedMinutes).toFixed(2)),
-              lastStudiedDate: clean.date,
-              status: ch.status === 'Not Started' ? 'In Progress' : ch.status,
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, sessPath);
+        await safeFirestoreOp(
+          'sessions',
+          id,
+          'set',
+          () => setDoc(doc(db, sessPath), { ...clean, createdAt: serverTimestamp() }),
+          clean as unknown as Record<string, unknown>
+        );
+        if (ch) {
+          const chPath = `users/${currentUid}/chapters/${ch.id}`;
+          const chPayload = {
+            studyMinutes: Number(((ch.studyMinutes || 0) + addedMinutes).toFixed(2)),
+            lastStudiedDate: clean.date,
+            status: ch.status === 'Not Started' ? 'In Progress' : ch.status,
+          };
+          await safeFirestoreOp(
+            'chapters',
+            ch.id,
+            'update',
+            () => updateDoc(doc(db, chPath), { ...chPayload, updatedAt: serverTimestamp() }),
+            chPayload
+          );
         }
       }
     },
-    [currentUid, isFirebase, workspace.chapters]
+    [currentUid, isFirebase, workspace.chapters, safeFirestoreOp]
   );
 
   // Revisions
@@ -1656,17 +1849,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/tests/${id}`;
-        try {
-          await setDoc(doc(db, path), {
-            ...clean,
-            createdAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+        await safeFirestoreOp(
+          'tests',
+          id,
+          'set',
+          () => setDoc(doc(db, path), { ...clean, createdAt: serverTimestamp() }),
+          clean as unknown as Record<string, unknown>
+        );
       }
     },
-    [currentUid, isFirebase]
+    [currentUid, isFirebase, safeFirestoreOp]
   );
 
   const deleteTestRecord = useCallback(
@@ -1674,14 +1866,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setWorkspace((prev) => ({ ...prev, tests: prev.tests.filter((t) => t.id !== testId) }));
       if (isFirebase) {
         const path = `users/${currentUid}/tests/${testId}`;
-        try {
-          await deleteDoc(doc(db, path));
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, path);
-        }
+        await safeFirestoreOp('tests', testId, 'delete', () => deleteDoc(doc(db, path)));
       }
     },
-    [isFirebase, currentUid]
+    [isFirebase, currentUid, safeFirestoreOp]
   );
 
   // Mistakes
@@ -1693,18 +1881,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/mistakes/${id}`;
-        try {
-          await setDoc(doc(db, path), {
-            ...clean,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+        await safeFirestoreOp(
+          'mistakes',
+          id,
+          'set',
+          () =>
+            setDoc(doc(db, path), {
+              ...clean,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+          clean as unknown as Record<string, unknown>
+        );
       }
     },
-    [currentUid, isFirebase]
+    [currentUid, isFirebase, safeFirestoreOp]
   );
 
   const updateMistakeStatus = useCallback(
@@ -1715,14 +1906,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       if (isFirebase) {
         const path = `users/${currentUid}/mistakes/${mistakeId}`;
-        try {
-          await updateDoc(doc(db, path), { status, updatedAt: serverTimestamp() });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, path);
-        }
+        await safeFirestoreOp(
+          'mistakes',
+          mistakeId,
+          'update',
+          () => updateDoc(doc(db, path), { status, updatedAt: serverTimestamp() }),
+          { status }
+        );
       }
     },
-    [isFirebase, currentUid]
+    [isFirebase, currentUid, safeFirestoreOp]
   );
 
   const deleteMistake = useCallback(
@@ -1733,14 +1926,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       if (isFirebase) {
         const path = `users/${currentUid}/mistakes/${mistakeId}`;
-        try {
-          await deleteDoc(doc(db, path));
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, path);
-        }
+        await safeFirestoreOp('mistakes', mistakeId, 'delete', () => deleteDoc(doc(db, path)));
       }
     },
-    [isFirebase, currentUid]
+    [isFirebase, currentUid, safeFirestoreOp]
   );
 
   // Resources
@@ -1752,18 +1941,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isFirebase) {
         const path = `users/${currentUid}/resources/${id}`;
-        try {
-          await setDoc(doc(db, path), {
-            ...clean,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+        await safeFirestoreOp(
+          'resources',
+          id,
+          'set',
+          () =>
+            setDoc(doc(db, path), {
+              ...clean,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+          clean as unknown as Record<string, unknown>
+        );
       }
     },
-    [currentUid, isFirebase]
+    [currentUid, isFirebase, safeFirestoreOp]
   );
 
   const deleteResource = useCallback(
@@ -1774,14 +1966,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       if (isFirebase) {
         const path = `users/${currentUid}/resources/${resourceId}`;
-        try {
-          await deleteDoc(doc(db, path));
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, path);
-        }
+        await safeFirestoreOp('resources', resourceId, 'delete', () => deleteDoc(doc(db, path)));
       }
     },
-    [isFirebase, currentUid]
+    [isFirebase, currentUid, safeFirestoreOp]
   );
 
   const neetExamDate = extras.neetExamDate || getDefaultNeetExamDate(workspace.profile.targetYear);
@@ -1861,31 +2049,231 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  // Flush deduplicated offline Firestore write queue automatically when online
+  const flushingQueueRef = useRef(false);
+  useEffect(() => {
+    if (!isFirebase || !firebaseUser || !isOnline || offlineQueue.length === 0 || flushingQueueRef.current) {
+      return;
+    }
+    flushingQueueRef.current = true;
+    const batchSnapshot = offlineQueue.slice();
+    void (async () => {
+      const remaining: OfflineQueueItem[] = [];
+      let syncedCount = 0;
+      for (const item of batchSnapshot) {
+        const ref = doc(db, 'users', firebaseUser.uid, item.collectionName, item.docId);
+        try {
+          if (item.action === 'delete') {
+            await deleteDoc(ref);
+          } else if (item.action === 'set' && item.data) {
+            const hasUpdatedAt = item.collectionName !== 'sessions' && item.collectionName !== 'tests';
+            await setDoc(ref, {
+              ...item.data,
+              userId: firebaseUser.uid,
+              createdAt: serverTimestamp(),
+              ...(hasUpdatedAt ? { updatedAt: serverTimestamp() } : {}),
+            });
+          } else if (item.action === 'update' && item.data) {
+            await updateDoc(ref, {
+              ...item.data,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          syncedCount += 1;
+        } catch {
+          remaining.push(item);
+        }
+      }
+      setOfflineQueue(remaining);
+      if (syncedCount > 0) {
+        setLastSyncNotice(`Synced ${syncedCount} offline change${syncedCount > 1 ? 's' : ''} cleanly.`);
+      }
+      flushingQueueRef.current = false;
+    })();
+  }, [isFirebase, firebaseUser, isOnline, offlineQueue]);
+
+  const addFlashcard = useCallback(
+    (input: {
+      classLevel: ClassLevel;
+      subject: SubjectName;
+      chapterId: string;
+      chapterName: string;
+      question: string;
+      answer: string;
+    }) => {
+      const card: FlashcardItem = {
+        id: `fc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        classLevel: input.classLevel,
+        subject: input.subject,
+        chapterId: input.chapterId,
+        chapterName: input.chapterName,
+        question: input.question.trim().slice(0, 600),
+        answer: input.answer.trim().slice(0, 1500),
+        status: 'unseen',
+        reviewCount: 0,
+        knownCount: 0,
+        lastReviewedAt: '',
+        createdAt: new Date().toISOString(),
+      };
+      setExtras((prev) => ({
+        ...prev,
+        flashcardsInitialized: true,
+        flashcards: [card, ...prev.flashcards],
+      }));
+    },
+    []
+  );
+
+  const updateFlashcard = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<FlashcardItem, 'question' | 'answer' | 'classLevel' | 'subject' | 'chapterId' | 'chapterName'>
+      >
+    ) => {
+      setExtras((prev) => ({
+        ...prev,
+        flashcards: prev.flashcards.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                ...patch,
+                question: patch.question !== undefined ? patch.question.trim().slice(0, 600) : c.question,
+                answer: patch.answer !== undefined ? patch.answer.trim().slice(0, 1500) : c.answer,
+              }
+            : c
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteFlashcard = useCallback((id: string) => {
+    setExtras((prev) => ({
+      ...prev,
+      flashcardsInitialized: true,
+      flashcards: prev.flashcards.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const reviewFlashcard = useCallback((id: string, known: boolean) => {
+    const now = new Date().toISOString();
+    setExtras((prev) => ({
+      ...prev,
+      flashcards: prev.flashcards.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              status: known ? 'known' : 'difficult',
+              reviewCount: c.reviewCount + 1,
+              knownCount: known ? c.knownCount + 1 : c.knownCount,
+              lastReviewedAt: now,
+            }
+          : c
+      ),
+    }));
+  }, []);
+
+  const addBookmark = useCallback(
+    (input: Omit<QuestionBookmark, 'id' | 'createdAt'>): boolean => {
+      const cleanQ = input.questionText.trim().slice(0, 1000);
+      if (!cleanQ) return false;
+      const duplicate = extrasRef.current.bookmarks.some(
+        (b) => b.chapterId === input.chapterId && b.questionText.toLowerCase() === cleanQ.toLowerCase()
+      );
+      if (duplicate) return false;
+
+      const bm: QuestionBookmark = {
+        id: `bm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        classLevel: input.classLevel,
+        subject: input.subject,
+        chapterId: input.chapterId,
+        chapterName: input.chapterName,
+        questionText: cleanQ,
+        answerOrSolution: (input.answerOrSolution || '').trim().slice(0, 1500),
+        source: input.source,
+        note: (input.note || '').trim().slice(0, 500),
+        createdAt: new Date().toISOString(),
+      };
+      setExtras((prev) => {
+        const alreadyExists = prev.bookmarks.some(
+          (b) => b.chapterId === input.chapterId && b.questionText.toLowerCase() === cleanQ.toLowerCase()
+        );
+        if (alreadyExists) return prev;
+        return { ...prev, bookmarks: [bm, ...prev.bookmarks] };
+      });
+      return true;
+    },
+    []
+  );
+
+  const removeBookmark = useCallback((id: string) => {
+    setExtras((prev) => ({
+      ...prev,
+      bookmarks: prev.bookmarks.filter((b) => b.id !== id),
+    }));
+  }, []);
+
+  const addExamAttempt = useCallback((attempt: ExamAttempt) => {
+    setExtras((prev) => ({
+      ...prev,
+      examAttempts: [attempt, ...prev.examAttempts].slice(0, 50),
+    }));
+  }, []);
+
+  const updateDashboardLayout = useCallback((layout: DashboardWidgetPref[]) => {
+    setExtras((prev) => ({
+      ...prev,
+      dashboardLayout: normalizeDashboardLayout(layout),
+    }));
+  }, []);
+
+  const resetDashboardLayout = useCallback(() => {
+    setExtras((prev) => ({
+      ...prev,
+      dashboardLayout: DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })),
+    }));
+  }, []);
+
   // Backup / Restore
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        app: 'Zoon',
-        version: 2,
+        app: 'NEET TRACKER',
+        version: 3,
         data: workspace,
         extras: {
           neetExamDate,
           mcqLogs: extras.mcqLogs,
           subjectTargets: extras.subjectTargets,
+          flashcards: extras.flashcards,
+          bookmarks: extras.bookmarks,
+          examAttempts: extras.examAttempts,
+          dashboardLayout: extras.dashboardLayout,
         },
       },
       null,
       2
     );
-  }, [workspace, neetExamDate, extras.mcqLogs, extras.subjectTargets]);
+  }, [
+    workspace,
+    neetExamDate,
+    extras.mcqLogs,
+    extras.subjectTargets,
+    extras.flashcards,
+    extras.bookmarks,
+    extras.examAttempts,
+    extras.dashboardLayout,
+  ]);
 
   const importBackupJson = useCallback(
     async (jsonStr: string) => {
+      validateBackupPayload(jsonStr);
       const parsed = JSON.parse(jsonStr);
       const data: WorkspaceSnapshot = parsed?.data ? parsed.data : parsed;
       if (!data?.profile || !Array.isArray(data?.chapters)) {
-        throw new Error('Invalid Zoon backup file.');
+        throw new Error('Invalid NEET TRACKER backup file.');
       }
       if (parsed?.extras) {
         setExtras((prev) => ({
@@ -1893,6 +2281,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           neetExamDate: parsed.extras.neetExamDate || prev.neetExamDate,
           mcqLogs: Array.isArray(parsed.extras.mcqLogs) ? parsed.extras.mcqLogs : prev.mcqLogs,
           subjectTargets: parsed.extras.subjectTargets || prev.subjectTargets,
+          flashcards: Array.isArray(parsed.extras.flashcards)
+            ? parsed.extras.flashcards
+            : prev.flashcards,
+          flashcardsInitialized: true,
+          bookmarks: Array.isArray(parsed.extras.bookmarks)
+            ? parsed.extras.bookmarks
+            : prev.bookmarks,
+          examAttempts: Array.isArray(parsed.extras.examAttempts)
+            ? parsed.extras.examAttempts
+            : prev.examAttempts,
+          dashboardLayout: Array.isArray(parsed.extras.dashboardLayout)
+            ? normalizeDashboardLayout(parsed.extras.dashboardLayout)
+            : prev.dashboardLayout,
         }));
       }
 
@@ -2023,6 +2424,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateSubjectTargets,
       focusBreakSecondsToday: extras.focusBreakSecondsToday,
       addFocusBreakSeconds,
+      flashcards: extras.flashcards,
+      addFlashcard,
+      updateFlashcard,
+      deleteFlashcard,
+      reviewFlashcard,
+      bookmarks: extras.bookmarks,
+      addBookmark,
+      removeBookmark,
+      examAttempts: extras.examAttempts,
+      addExamAttempt,
+      dashboardLayout: extras.dashboardLayout,
+      updateDashboardLayout,
+      resetDashboardLayout,
+      pendingSyncCount: offlineQueue.length,
+      lastSyncNotice,
+      clearLastSyncNotice,
       exportBackupJson,
       importBackupJson,
     }),
@@ -2090,6 +2507,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteMcqLog,
       updateSubjectTargets,
       addFocusBreakSeconds,
+      addFlashcard,
+      updateFlashcard,
+      deleteFlashcard,
+      reviewFlashcard,
+      addBookmark,
+      removeBookmark,
+      addExamAttempt,
+      updateDashboardLayout,
+      resetDashboardLayout,
+      offlineQueue.length,
+      lastSyncNotice,
+      clearLastSyncNotice,
       exportBackupJson,
       importBackupJson,
     ]

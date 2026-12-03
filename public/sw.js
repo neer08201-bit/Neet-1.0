@@ -1,6 +1,6 @@
 /* NEET TRACKER PWA Offline Cache & Push Notification Service Worker */
 
-const CACHE_NAME = 'neet-compass-v2';
+const CACHE_NAME = 'neet-compass-v3';
 const BASE = (() => {
   try {
     const scopePath = new URL(self.registration.scope).pathname;
@@ -9,7 +9,7 @@ const BASE = (() => {
     return '/Neet-1.0/';
   }
 })();
-const APP_SHELL = [BASE, `${BASE}index.html`];
+const APP_SHELL = [BASE, `${BASE}index.html`, `${BASE}manifest.json`];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -56,7 +56,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await caches.match(event.request);
         if (cached) return cached;
         if (event.request.mode === 'navigate') {
-          const shell = await caches.match(BASE);
+          const shell = (await caches.match(`${BASE}index.html`)) || (await caches.match(BASE));
           if (shell) return shell;
         }
         return Response.error();

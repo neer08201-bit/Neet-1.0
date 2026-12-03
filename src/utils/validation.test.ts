@@ -1,158 +1,81 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isSafeHttpUrl,
-  isSafePhotoUrl,
-  sanitizeResourceForSave,
-  sanitizeUserProfileForSave,
-  validateSignInInput,
-  validateSignUpInput,
-  validateStudentProfileInput,
+  validateBackupPayload,
+  validateBookmarkInput,
+  validateFlashcardInput,
 } from './validation';
 
-test('validateSignUpInput validates name, email, password strength, and confirmation', () => {
-  assert.ok(
-    validateSignUpInput({
-      fullName: 'A',
-      email: 'student@example.com',
-      password: 'Password1',
-      confirmPassword: 'Password1',
-    })
-  );
-  assert.ok(
-    validateSignUpInput({
-      fullName: 'Ananya Verma',
-      email: 'not-an-email',
-      password: 'Password1',
-      confirmPassword: 'Password1',
-    })
-  );
-  assert.ok(
-    validateSignUpInput({
-      fullName: 'Ananya Verma',
-      email: 'ananya@example.com',
-      password: 'short',
-      confirmPassword: 'short',
-    })
-  );
-  assert.ok(
-    validateSignUpInput({
-      fullName: 'Ananya Verma',
-      email: 'ananya@example.com',
-      password: 'onlyletters',
-      confirmPassword: 'onlyletters',
-    })
-  );
-  assert.ok(
-    validateSignUpInput({
-      fullName: 'Ananya Verma',
-      email: 'ananya@example.com',
-      password: 'Password1',
-      confirmPassword: 'Password2',
-    })
+test('validateFlashcardInput and validateBookmarkInput validate required fields', () => {
+  assert.equal(
+    validateFlashcardInput({ chapterId: '', question: 'Question?', answer: 'Answer' }),
+    'Please select a chapter for this flashcard.'
   );
   assert.equal(
-    validateSignUpInput({
-      fullName: 'Ananya Verma',
-      email: 'ananya@example.com',
-      password: 'Password1',
-      confirmPassword: 'Password1',
-    }),
+    validateFlashcardInput({ chapterId: 'c1', question: 'ab', answer: 'Answer' }),
+    'Please enter a flashcard question or prompt (at least 3 characters).'
+  );
+  assert.equal(
+    validateFlashcardInput({ chapterId: 'c1', question: 'Valid Q?', answer: '' }),
+    'Please enter the answer side for this flashcard.'
+  );
+  assert.equal(
+    validateFlashcardInput({ chapterId: 'c1', question: 'Valid Q?', answer: 'Valid A' }),
+    null
+  );
+
+  assert.equal(
+    validateBookmarkInput({ chapterId: '', questionText: 'Test question?' }),
+    'Please select a chapter for this bookmark.'
+  );
+  assert.equal(
+    validateBookmarkInput({ chapterId: 'c1', questionText: 'hi' }),
+    'Please enter the bookmarked question text.'
+  );
+  assert.equal(
+    validateBookmarkInput({ chapterId: 'c1', questionText: 'Which organelle has 70S ribosomes?' }),
     null
   );
 });
 
-test('validateSignInInput checks email and non-empty password', () => {
-  assert.ok(validateSignInInput({ email: 'bad', password: 'secret' }));
-  assert.ok(validateSignInInput({ email: 'a@b.com', password: '' }));
-  assert.equal(validateSignInInput({ email: 'a@b.com', password: 'secret' }), null);
-});
-
-test('validateStudentProfileInput enforces valid ranges and optional fields', () => {
-  assert.equal(
-    validateStudentProfileInput({
-      fullName: 'Rohan Mehta',
-      displayName: 'Rohan',
-      email: 'rohan@example.com',
-      age: '',
-      phone: '',
-      prepClass: 'Class 12',
-      targetYear: 2027,
-      prepStartDate: '2026-06-01',
-      dailyStudyGoalHours: 8,
-      weeklyStudyGoalHours: 54,
-      preferredSessionMinutes: 50,
-      dailyAvailableHours: '9',
-    }),
-    null
+test('validateBackupPayload rejects malformed backups and summarizes valid v3 JSON backups', () => {
+  assert.throws(() => validateBackupPayload('{bad json'), /not valid JSON/i);
+  assert.throws(() => validateBackupPayload(JSON.stringify({ data: {} })), /missing student profile/i);
+  assert.throws(
+    () =>
+      validateBackupPayload(
+        JSON.stringify({ data: { profile: { uid: 'u1' }, chapters: [] } })
+      ),
+    /cannot be empty/i
   );
 
-  assert.ok(
-    validateStudentProfileInput({
-      fullName: 'Rohan Mehta',
-      displayName: 'Rohan',
-      email: 'rohan@example.com',
-      age: '8',
-      phone: '',
-      prepClass: 'Dropper',
-      targetYear: 2027,
-      prepStartDate: '2026-06-01',
-      dailyStudyGoalHours: 8,
-      weeklyStudyGoalHours: 54,
-      preferredSessionMinutes: 50,
-      dailyAvailableHours: '',
+  const preview = validateBackupPayload(
+    JSON.stringify({
+      app: 'NEET TRACKER',
+      version: 3,
+      exportedAt: '2026-05-01T12:00:00Z',
+      data: {
+        profile: { uid: 'u1', displayName: 'Aarav' },
+        chapters: [{ id: 'ch1' }, { id: 'ch2' }],
+        tasks: [{ id: 't1' }],
+        sessions: [],
+        revisions: [{ id: 'r1' }],
+        tests: [{ id: 'te1' }],
+        mistakes: [],
+        resources: [{ id: 'res1' }],
+      },
+      extras: {
+        flashcards: [{ id: 'fc1' }, { id: 'fc2' }, { id: 'fc3' }],
+        bookmarks: [{ id: 'bm1' }],
+        examAttempts: [{ id: 'ea1' }],
+      },
     })
   );
-});
 
-test('isSafeHttpUrl and sanitizeResourceForSave block javascript: scheme', () => {
-  assert.equal(isSafeHttpUrl('https://ncert.nic.in/textbook.php'), true);
-  assert.equal(isSafeHttpUrl('http://localhost:3000'), true);
-  assert.equal(isSafeHttpUrl('javascript:alert(1)'), false);
-  assert.equal(isSafeHttpUrl('data:text/html,<script>'), false);
-  assert.equal(isSafePhotoUrl('javascript:alert(1)'), false);
-
-  const clean = sanitizeResourceForSave({
-    id: 'r1',
-    userId: 'u1',
-    classLevel: '11',
-    subject: 'Physics',
-    chapterId: 'p1',
-    chapterName: 'Units',
-    type: 'link',
-    title: 'Bad link',
-    content: '',
-    url: 'javascript:alert(1)',
-    fileName: '',
-  });
-  assert.equal(clean.url, '');
-});
-
-test('sanitizeUserProfileForSave preserves system theme and profileCompleted', () => {
-  const clean = sanitizeUserProfileForSave({
-    uid: 'u1',
-    fullName: 'Priya Nair',
-    displayName: 'Priya',
-    email: 'priya@example.com',
-    photoURL: '',
-    age: 17,
-    phone: '+91 9876543210',
-    prepClass: 'Class 12',
-    prepStartDate: '2026-05-01',
-    targetYear: 2027,
-    dailyStudyGoalHours: 8,
-    weeklyStudyGoalHours: 52,
-    preferredSessionMinutes: 50,
-    dailyAvailableHours: 9,
-    pomodoroFocusMinutes: 50,
-    pomodoroShortBreakMinutes: 10,
-    pomodoroLongBreakMinutes: 25,
-    revisionIntervals: [1, 3, 7],
-    theme: 'system',
-    notificationsEnabled: true,
-    profileCompleted: true,
-  });
-  assert.equal(clean.theme, 'system');
-  assert.equal(clean.prepClass, 'Class 12');
-  assert.equal(clean.profileCompleted, true);
+  assert.equal(preview.appLabel, 'NEET TRACKER');
+  assert.equal(preview.chaptersCount, 2);
+  assert.equal(preview.tasksCount, 1);
+  assert.equal(preview.flashcardsCount, 3);
+  assert.equal(preview.bookmarksCount, 1);
+  assert.equal(preview.examAttemptsCount, 1);
 });

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'neet-tracker-pwa-v3';
-const FALLBACK_PAGE = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEET TRACKER</title><style>body{font-family:system-ui,sans-serif;background:#0B1930;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:28rem}h1{font-size:1.6rem}p{line-height:1.6;color:#d7e2f4}</style><main><h1>NEET TRACKER is offline</h1><p>Reconnect to the internet to use your account, Firebase sync, and saved study data.</p></main>`;
+const CACHE_NAME = 'neet-tracker-pwa-v4';
+const FALLBACK_PAGE = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEET TRACKER</title><style>body{font-family:system-ui,sans-serif;background:#0B1930;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:28rem}h1{font-size:1.6rem}p{line-height:1.6;color:#d7e2f4}</style><main><h1>NEET TRACKER is offline</h1><p>Reconnect to the internet to load uncached app resources.</p></main>`;
 
 function scopePath() {
   const path = new URL(self.registration.scope).pathname;
@@ -61,6 +61,9 @@ self.addEventListener('fetch', (event) => {
         const cached = await caches.match(request);
         if (cached) return cached;
         if (request.mode === 'navigate') {
+          const base = scopePath();
+          const shellIndex = (await caches.match(`${base}index.html`)) || (await caches.match(base));
+          if (shellIndex) return shellIndex;
           return new Response(FALLBACK_PAGE, {
             status: 503,
             headers: {'Content-Type': 'text/html; charset=utf-8'},

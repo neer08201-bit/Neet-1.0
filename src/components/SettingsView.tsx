@@ -1,7 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, Cloud, Download, LogOut, Monitor, Moon, RotateCcw, Save, Send, Sun, Upload, UserCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  BellRing,
+  CheckCircle2,
+  Cloud,
+  Download,
+  LogOut,
+  Monitor,
+  Moon,
+  RotateCcw,
+  Save,
+  Send,
+  Sun,
+  Upload,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ThemePreference } from '../types/neet';
+import { BackupValidationPreview, validateBackupPayload } from '../utils/validation';
 
 interface SettingsViewProps {
   onEditProfile?: () => void;
@@ -40,6 +57,12 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [pushFeedback, setPushFeedback] = useState<string | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<{
+    rawText: string;
+    fileName: string;
+    preview: BackupValidationPreview;
+  } | null>(null);
+  const [restoringBackup, setRestoringBackup] = useState(false);
 
   useEffect(() => {
     setDisplayName(profile.displayName);
@@ -90,15 +113,36 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
       setImportError(null);
       const text = await file.text();
-      await importBackupJson(text);
-      setSavedMsg('Backup restored successfully.');
+      const preview = validateBackupPayload(text);
+      setPendingBackup({
+        rawText: text,
+        fileName: file.name,
+        preview,
+      });
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Failed to read backup file.');
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingBackup) return;
+    setRestoringBackup(true);
+    try {
+      setImportError(null);
+      await importBackupJson(pendingBackup.rawText);
+      setPendingBackup(null);
+      setSavedMsg('Backup validated and restored successfully.');
       setTimeout(() => setSavedMsg(null), 4000);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Failed to import backup file.');
+      setImportError(err instanceof Error ? err.message : 'Failed to restore backup file.');
+      setPendingBackup(null);
+    } finally {
+      setRestoringBackup(false);
     }
   };
 
@@ -563,6 +607,72 @@ export function SettingsView({ onEditProfile }: SettingsViewProps) {
           </label>
         </div>
       </section>
+
+      {/* Restore Backup Confirmation Modal */}
+      {pendingBackup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-confirm-title"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white dark:bg-[#132033] border border-[#DCE5F0] dark:border-[#243752] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <h3
+                  id="restore-confirm-title"
+                  className="font-display text-base font-bold text-[#23395B] dark:text-white"
+                >
+                  Confirm Backup Restore
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingBackup(null)}
+                aria-label="Cancel backup restore"
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1B2C44]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#788397] dark:text-slate-300 leading-relaxed">
+              Restoring <span className="font-semibold text-[#253247] dark:text-white">{pendingBackup.fileName}</span> will overwrite your current study records, flashcards, bookmarks, and dashboard settings.
+            </p>
+
+            <div className="p-3.5 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200 dark:border-[#243958] grid grid-cols-2 gap-2 text-xs">
+              <span>Syllabus chapters: <strong>{pendingBackup.preview.chaptersCount}</strong></span>
+              <span>Tasks: <strong>{pendingBackup.preview.tasksCount}</strong></span>
+              <span>Focus sessions: <strong>{pendingBackup.preview.sessionsCount}</strong></span>
+              <span>Test records: <strong>{pendingBackup.preview.testsCount}</strong></span>
+              <span>Mistakes: <strong>{pendingBackup.preview.mistakesCount}</strong></span>
+              <span>Resources: <strong>{pendingBackup.preview.resourcesCount}</strong></span>
+              <span>Flashcards: <strong>{pendingBackup.preview.flashcardsCount}</strong></span>
+              <span>Bookmarks: <strong>{pendingBackup.preview.bookmarksCount}</strong></span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={restoringBackup}
+                onClick={() => setPendingBackup(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={restoringBackup}
+                onClick={handleConfirmRestore}
+                className="px-4 py-2 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {restoringBackup ? 'Restoring...' : 'Confirm & Restore'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

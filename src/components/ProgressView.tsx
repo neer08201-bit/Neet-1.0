@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, ArrowRight, BarChart3, Calendar, Lightbulb, TrendingUp } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  Award,
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Lightbulb,
+  TrendingUp,
+} from 'lucide-react';
 import { ClassLevel, NavPage, SubjectName } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import {
@@ -15,6 +25,13 @@ import {
   getRecentMonthBuckets,
   toLocalDateStr,
 } from '../utils/calculations';
+import {
+  calculateAccuracyTimeline,
+  calculateAchievements,
+  calculateQuestionTimeAnalysis,
+  calculateRevisionEffectiveness,
+  calculateSubjectTestComparison,
+} from '../utils/advancedAnalytics';
 import { SimpleBarChart, SimpleLineChart } from './Charts';
 import { getSubjectTheme } from '../utils/subjectTheme';
 
@@ -26,7 +43,8 @@ interface ProgressViewProps {
 const SUBJECTS: SubjectName[] = ['Physics', 'Chemistry', 'Botany', 'Zoology'];
 
 export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
-  const { profile, chapters, tasks, sessions, revisions, tests, mistakes, mcqLogs } = useApp();
+  const { profile, chapters, tasks, sessions, revisions, tests, mistakes, mcqLogs, flashcards, examAttempts } =
+    useApp();
   const todayStr = toLocalDateStr();
   const [studyWindow, setStudyWindow] = useState<'daily' | 'weekly' | 'monthly'>('daily');
 
@@ -197,6 +215,40 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
       }),
     [todayStr, chapters, sessions, revisions, tests, mistakes]
   );
+
+  const accuracyTimeline = useMemo(
+    () => calculateAccuracyTimeline(tests, mcqLogs),
+    [tests, mcqLogs]
+  );
+
+  const subjectTestComparison = useMemo(
+    () => calculateSubjectTestComparison(tests),
+    [tests]
+  );
+
+  const questionTimeAnalysis = useMemo(
+    () => calculateQuestionTimeAnalysis(tests, examAttempts),
+    [tests, examAttempts]
+  );
+
+  const revisionEffectiveness = useMemo(
+    () => calculateRevisionEffectiveness(revisions, chapters, tests),
+    [revisions, chapters, tests]
+  );
+
+  const achievements = useMemo(
+    () =>
+      calculateAchievements({
+        chapters,
+        sessions,
+        tests,
+        revisions,
+        flashcards,
+        todayStr,
+      }),
+    [chapters, sessions, tests, revisions, flashcards, todayStr]
+  );
+  const unlockedAchievementsCount = achievements.filter((a) => a.unlocked).length;
 
   return (
     <div className="space-y-6">
@@ -699,6 +751,245 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
           )}
         </section>
       </div>
+
+      {/* Advanced Performance Analytics */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-5">
+        <div>
+          <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+            Advanced Performance Analytics
+          </h2>
+          <p className="text-xs text-[#788397] dark:text-slate-400">
+            Accuracy trajectory, subject-wise test comparison, question-solving pace, and spaced revision impact
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Accuracy Timeline */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#253247] dark:text-slate-100">
+                Accuracy Timeline (%)
+              </h3>
+              <span className="text-[11px] text-[#788397] dark:text-slate-400">
+                Tests &amp; Daily MCQ Logs
+              </span>
+            </div>
+            <SimpleLineChart
+              data={accuracyTimeline.map((pt) => ({ label: pt.label, value: pt.value }))}
+              maxY={100}
+              unit="%"
+              emptyLabel="Log tests or daily MCQs to chart accuracy progression over time."
+            />
+          </div>
+
+          {/* Subject-Wise Performance Comparison */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#253247] dark:text-slate-100">
+                Subject-Wise Test Performance
+              </h3>
+              <span className="text-[11px] text-[#788397] dark:text-slate-400">
+                Score share &amp; accuracy
+              </span>
+            </div>
+            <div className="space-y-3">
+              {subjectTestComparison.map((row) => {
+                const barCls =
+                  row.subject === 'Physics'
+                    ? 'bg-[#23395B] dark:bg-[#6A94CC]'
+                    : row.subject === 'Chemistry'
+                      ? 'bg-[#C4823B] dark:bg-[#D99B52]'
+                      : 'bg-[#548B70] dark:bg-[#7CC09D]';
+                return (
+                  <div key={row.subject} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#253247] dark:text-slate-100">
+                        {row.subject}
+                      </span>
+                      <span className="font-mono tabular-nums text-[#788397] dark:text-slate-400">
+                        {row.mockAvgMarks !== null
+                          ? `Mock ${row.mockAvgMarks}/${row.mockMaxMarks} · `
+                          : ''}
+                        {row.avgScorePct}% score · {row.accuracyPct}% acc
+                      </span>
+                    </div>
+                    <div className="h-2 bg-slate-200 dark:bg-[#1B2C44] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${barCls} rounded-full transition-all duration-300`}
+                        style={{ width: `${row.avgScorePct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Question-Solving Time Analysis */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#23395B] dark:text-[#8FB3DF]" />
+                <h3 className="text-sm font-semibold text-[#253247] dark:text-slate-100">
+                  Question-Solving Time Analysis
+                </h3>
+              </div>
+              <span
+                className={`text-xs font-mono font-semibold ${
+                  questionTimeAnalysis.paceVerdict === 'On NEET Pace'
+                    ? 'text-[#548B70] dark:text-[#7CC09D]'
+                    : questionTimeAnalysis.paceVerdict === 'No Timed Data'
+                      ? 'text-[#788397] dark:text-slate-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                }`}
+              >
+                {questionTimeAnalysis.paceVerdict}
+              </span>
+            </div>
+
+            {questionTimeAnalysis.totalTimedQuestions === 0 ? (
+              <p className="text-xs text-[#788397] dark:text-slate-400 py-4">
+                Complete a test in Tests or Exam Simulator to measure your average seconds per question against the 60s NEET pace.
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-lg bg-white dark:bg-[#132033] border border-slate-200/70 dark:border-[#20324D]">
+                    <p className="text-[11px] text-[#788397] dark:text-slate-400">Your Average Pace</p>
+                    <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-slate-100">
+                      {questionTimeAnalysis.avgSecondsPerQuestion}s / Q
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-white dark:bg-[#132033] border border-slate-200/70 dark:border-[#20324D]">
+                    <p className="text-[11px] text-[#788397] dark:text-slate-400">NEET Target Benchmark</p>
+                    <p className="text-xl font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D]">
+                      {questionTimeAnalysis.benchmarkSeconds}s / Q
+                    </p>
+                  </div>
+                </div>
+                <div className="divide-y divide-slate-200/70 dark:divide-[#20324D]">
+                  {questionTimeAnalysis.recentRecords.slice(0, 4).map((rec, i) => (
+                    <div key={`${rec.name}_${i}`} className="py-2 flex items-center justify-between text-xs gap-2">
+                      <span className="text-[#253247] dark:text-slate-200 truncate">{rec.name}</span>
+                      <span className="font-mono tabular-nums text-[#788397] dark:text-slate-400 shrink-0">
+                        {rec.secPerQ}s/Q ({rec.questionsCount} Qs)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Revision Effectiveness Tracking */}
+          <div className="p-4 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/70 dark:border-[#243958] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#253247] dark:text-slate-100">
+                Revision Effectiveness
+              </h3>
+              <span className="text-xs font-mono text-[#548B70] dark:text-[#7CC09D]">
+                {revisionEffectiveness.completedRevisions} completed
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-lg bg-white dark:bg-[#132033] border border-slate-200/70 dark:border-[#20324D]">
+                <p className="text-[11px] text-[#788397] dark:text-slate-400">Average Recall Quality</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-slate-100">
+                  {revisionEffectiveness.avgRecallRating > 0
+                    ? `${revisionEffectiveness.avgRecallRating} / 5`
+                    : '—'}
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400">
+                  {revisionEffectiveness.highRecallSharePct}% strong recall (≥4)
+                </p>
+              </div>
+              <div className="p-3 rounded-lg bg-white dark:bg-[#132033] border border-slate-200/70 dark:border-[#20324D]">
+                <p className="text-[11px] text-[#788397] dark:text-slate-400">Revised vs Unrevised Score</p>
+                <p className="text-xl font-mono font-bold tabular-nums text-[#548B70] dark:text-[#7CC09D]">
+                  {revisionEffectiveness.revisedChapterAvgScorePct !== null
+                    ? `${revisionEffectiveness.revisedChapterAvgScorePct}%`
+                    : '—'}
+                  <span className="text-xs font-normal text-[#788397] dark:text-slate-400">
+                    {revisionEffectiveness.unrevisedChapterAvgScorePct !== null
+                      ? ` vs ${revisionEffectiveness.unrevisedChapterAvgScorePct}%`
+                      : ''}
+                  </span>
+                </p>
+                <p className="text-[11px] text-[#788397] dark:text-slate-400">
+                  Chapter test score comparison
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Academic Milestones (Calm Achievement System) */}
+      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Award className="w-4 h-4 text-[#548B70] dark:text-[#7CC09D]" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                Academic Milestones
+              </h2>
+              <p className="text-xs text-[#788397] dark:text-slate-400">
+                Track steady syllabus mastery, daily study streaks, and mock exam consistency
+              </p>
+            </div>
+          </div>
+          <span className="text-xs font-mono font-semibold text-[#23395B] dark:text-[#7CC09D] tabular-nums">
+            {unlockedAchievementsCount} / {achievements.length} achieved
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {achievements.map((ach) => (
+            <div
+              key={ach.id}
+              className={`p-4 rounded-xl border space-y-2.5 ${
+                ach.unlocked
+                  ? 'bg-[#E7F3EC]/60 dark:bg-[#13261E] border-[#C9E4D5] dark:border-[#244A39]'
+                  : 'bg-[#F6F8FB] dark:bg-[#0B1526] border-slate-200/80 dark:border-[#243958]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-[#788397] dark:text-slate-400">
+                    {ach.category}
+                  </p>
+                  <p className="text-sm font-semibold text-[#253247] dark:text-slate-100 truncate">
+                    {ach.title}
+                  </p>
+                </div>
+                {ach.unlocked && (
+                  <CheckCircle2 className="w-4 h-4 text-[#548B70] dark:text-[#7CC09D] shrink-0" />
+                )}
+              </div>
+              <p className="text-xs text-[#788397] dark:text-slate-400">{ach.description}</p>
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-mono tabular-nums text-[#253247] dark:text-slate-300">
+                  <span>
+                    {Math.min(ach.current, ach.target)} / {ach.target}
+                  </span>
+                  <span>{ach.progressPct}%</span>
+                </div>
+                <div className="h-1.5 bg-white dark:bg-[#1B2C44] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      ach.unlocked ? 'bg-[#548B70] dark:bg-[#7CC09D]' : 'bg-[#23395B] dark:bg-[#6A94CC]'
+                    }`}
+                    style={{ width: `${ach.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

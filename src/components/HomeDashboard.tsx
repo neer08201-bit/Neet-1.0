@@ -11,8 +11,14 @@ import {
   RotateCcw,
   FolderOpen,
   Timer,
+  SlidersHorizontal,
+  ArrowUp,
+  ArrowDown,
+  Layers,
+  Bookmark,
+  PlayCircle,
 } from 'lucide-react';
-import { BroadSubject, ClassLevel, NavPage } from '../types/neet';
+import { BroadSubject, ClassLevel, DashboardWidgetId, NavPage } from '../types/neet';
 import { useApp } from '../context/AppContext';
 import {
   addDays,
@@ -46,11 +52,15 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
     setNeetExamDate,
     mcqLogs,
     subjectTargets,
+    dashboardLayout,
+    updateDashboardLayout,
+    resetDashboardLayout,
   } = useApp();
   const todayStr = toLocalDateStr();
   const [editingExamDate, setEditingExamDate] = useState(false);
   const [examDateDraft, setExamDateDraft] = useState(neetExamDate);
   const [nowTick, setNowTick] = useState(() => new Date());
+  const [customizerOpen, setCustomizerOpen] = useState(false);
 
   useEffect(() => {
     setExamDateDraft(neetExamDate);
@@ -196,11 +206,122 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
             <Timer className="w-4 h-4" />
             Focus Timer
           </button>
+          <button
+            type="button"
+            onClick={() => setCustomizerOpen((v) => !v)}
+            aria-expanded={customizerOpen}
+            className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1.5"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            Customize Dashboard
+          </button>
         </div>
       </section>
 
-      {/* NEET Exam Live Countdown Strip */}
-      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Customizable Dashboard Layout Controls */}
+      {customizerOpen && (
+        <section
+          aria-label="Customize Dashboard Layout"
+          className="bg-white dark:bg-[#132033] border border-[#CFE0F2] dark:border-[#294063] rounded-2xl p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-bold text-[#23395B] dark:text-white">
+                Customize Dashboard Widgets
+              </h3>
+              <p className="text-xs text-[#788397] dark:text-slate-400">
+                Toggle visibility or reorder sections to match your daily NEET preparation workflow
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={resetDashboardLayout}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#243958] text-xs font-medium text-[#253247] dark:text-slate-200 hover:bg-[#F6F8FB] dark:hover:bg-[#1B2C44]"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset to Default
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomizerOpen(false)}
+                className="px-3 py-1.5 rounded-xl bg-[#23395B] dark:bg-[#548B70] text-white text-xs font-semibold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {dashboardLayout.map((widget, idx) => (
+              <div
+                key={widget.id}
+                className="p-3 rounded-xl bg-[#F6F8FB] dark:bg-[#0B1526] border border-slate-200/80 dark:border-[#243958] flex items-center justify-between gap-3"
+              >
+                <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[#253247] dark:text-slate-200 cursor-pointer min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={widget.visible}
+                    onChange={(e) => {
+                      const next = dashboardLayout.map((w) =>
+                        w.id === widget.id ? { ...w, visible: e.target.checked } : w
+                      );
+                      updateDashboardLayout(next);
+                    }}
+                    className="w-4 h-4 rounded text-[#548B70]"
+                  />
+                  <span className="truncate">{widget.label}</span>
+                </label>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => {
+                      if (idx === 0) return;
+                      const next = dashboardLayout.slice();
+                      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                      updateDashboardLayout(next);
+                    }}
+                    aria-label={`Move ${widget.label} up`}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-[#243958] bg-white dark:bg-[#132033] text-slate-600 dark:text-slate-300 disabled:opacity-35"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === dashboardLayout.length - 1}
+                    onClick={() => {
+                      if (idx === dashboardLayout.length - 1) return;
+                      const next = dashboardLayout.slice();
+                      [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                      updateDashboardLayout(next);
+                    }}
+                    aria-label={`Move ${widget.label} down`}
+                    className="p-1.5 rounded-lg border border-slate-200 dark:border-[#243958] bg-white dark:bg-[#132033] text-slate-600 dark:text-slate-300 disabled:opacity-35"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Dynamic Dashboard Widgets Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {dashboardLayout
+          .filter((w) => w.visible)
+          .map((widget) => {
+            const widgetMap: Record<DashboardWidgetId, React.ReactNode> = {
+              countdown: (
+                /* NEET Exam Live Countdown Strip */
+                <section
+                  key="countdown"
+                  data-widget-id="countdown"
+                  className="lg:col-span-12 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#EEF4FA] dark:bg-[#1B2C44] flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5 text-[#23395B] dark:text-[#7CC09D]" />
@@ -289,9 +410,14 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           )}
         </div>
       </section>
-
-      {/* Primary KPI Summary Grid */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+              ),
+              kpis: (
+                /* Primary KPI Summary Grid */
+                <section
+                  key="kpis"
+                  data-widget-id="kpis"
+                  className="lg:col-span-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4"
+                >
         <div className="bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160] rounded-2xl p-4 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-xs text-[#5276A7] dark:text-[#8FB3DF] font-medium">Overall Syllabus</p>
@@ -364,9 +490,14 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           </p>
         </div>
       </section>
-
-      {/* Two Large Class Entry Sections: CLASS 11 & CLASS 12 */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ),
+              classCards: (
+                /* Two Large Class Entry Sections: CLASS 11 & CLASS 12 */
+                <section
+                  key="classCards"
+                  data-widget-id="classCards"
+                  className="lg:col-span-12 grid grid-cols-1 md:grid-cols-2 gap-4"
+                >
         {([
           {
             level: '11' as ClassLevel,
@@ -423,9 +554,14 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           </button>
         ))}
       </section>
-
-      {/* Subject-Wise Progress & Pending Daily Subject Targets */}
-      <section className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4">
+              ),
+              subjectTargets: (
+                /* Subject-Wise Progress & Pending Daily Subject Targets */
+                <section
+                  key="subjectTargets"
+                  data-widget-id="subjectTargets"
+                  className="lg:col-span-12 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 space-y-4"
+                >
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
@@ -500,94 +636,117 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           })}
         </div>
       </section>
+              ),
+              weeklyProgress: (
+                <div
+                  key="weeklyProgress"
+                  data-widget-id="weeklyProgress"
+                  className={`${
+                    dashboardLayout.find((d) => d.id === 'chapterOverview')?.visible !== false
+                      ? 'lg:col-span-7'
+                      : 'lg:col-span-12'
+                  } bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6`}
+                >
+                  <div className="flex items-center justify-between gap-4 mb-2">
+                    <div>
+                      <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                        Weekly Study Progress
+                      </h3>
+                      <p className="text-xs text-[#788397] dark:text-slate-400">
+                        Hours recorded across the last 7 days
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('progress')}
+                      className="text-xs font-medium text-[#5276A7] dark:text-[#7CC09D] hover:underline whitespace-nowrap"
+                    >
+                      Full Analytics
+                    </button>
+                  </div>
+                  <SimpleBarChart data={weeklyData} unit="h" goalValue={profile.dailyStudyGoalHours} />
+                </div>
+              ),
+              chapterOverview: (
+                <div
+                  key="chapterOverview"
+                  data-widget-id="chapterOverview"
+                  className={`${
+                    dashboardLayout.find((d) => d.id === 'weeklyProgress')?.visible !== false
+                      ? 'lg:col-span-5'
+                      : 'lg:col-span-12'
+                  } bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5`}
+                >
+                  <div>
+                    <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
+                      Chapter Status Overview
+                    </h3>
+                    <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5">
+                      {overall.totalCount} active NEET-UG chapters across Class 11 & 12
+                    </p>
+                    <div className="grid grid-cols-3 gap-3 mt-4">
+                      <div className="p-3 rounded-xl bg-[#E7F3EC] dark:bg-[#13261E] border border-[#C9E4D5] dark:border-[#244A39]">
+                        <p className="text-xl font-mono font-bold tabular-nums text-[#2E5C47] dark:text-[#7CC09D]">
+                          {overall.completedCount}
+                        </p>
+                        <p className="text-xs text-[#548B70] dark:text-[#7CC09D] mt-0.5">Completed</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160]">
+                        <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-[#8FB3DF]">
+                          {overall.inProgressCount}
+                        </p>
+                        <p className="text-xs text-[#5276A7] dark:text-[#8FB3DF] mt-0.5">In Progress</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-[#1B273A] border border-[#EAE2CF] dark:border-[#263B59]">
+                        <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-300">
+                          {overall.notStartedCount}
+                        </p>
+                        <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5">Not Started</p>
+                      </div>
+                    </div>
+                  </div>
 
-      {/* Chapter Status Strip + Weekly Study Progress Graph */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-4 mb-2">
-            <div>
-              <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
-                Weekly Study Progress
-              </h3>
-              <p className="text-xs text-[#788397] dark:text-slate-400">
-                Hours recorded across the last 7 days
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('progress')}
-              className="text-xs font-medium text-[#5276A7] dark:text-[#7CC09D] hover:underline whitespace-nowrap"
-            >
-              Full Analytics
-            </button>
-          </div>
-          <SimpleBarChart data={weeklyData} unit="h" goalValue={profile.dailyStudyGoalHours} />
-        </div>
-
-        <div className="lg:col-span-5 bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
-          <div>
-            <h3 className="font-display text-base font-semibold text-[#253247] dark:text-slate-100">
-              Chapter Status Overview
-            </h3>
-            <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5">
-              {overall.totalCount} active NEET-UG chapters across Class 11 & 12
-            </p>
-            <div className="grid grid-cols-3 gap-3 mt-4">
-              <div className="p-3 rounded-xl bg-[#E7F3EC] dark:bg-[#13261E] border border-[#C9E4D5] dark:border-[#244A39]">
-                <p className="text-xl font-mono font-bold tabular-nums text-[#2E5C47] dark:text-[#7CC09D]">
-                  {overall.completedCount}
-                </p>
-                <p className="text-xs text-[#548B70] dark:text-[#7CC09D] mt-0.5">Completed</p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EEF4FA] dark:bg-[#152437] border border-[#CFE0F2] dark:border-[#264160]">
-                <p className="text-xl font-mono font-bold tabular-nums text-[#23395B] dark:text-[#8FB3DF]">
-                  {overall.inProgressCount}
-                </p>
-                <p className="text-xs text-[#5276A7] dark:text-[#8FB3DF] mt-0.5">In Progress</p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#FAF7F0] dark:bg-[#1B273A] border border-[#EAE2CF] dark:border-[#263B59]">
-                <p className="text-xl font-mono font-bold tabular-nums text-[#253247] dark:text-slate-300">
-                  {overall.notStartedCount}
-                </p>
-                <p className="text-xs text-[#788397] dark:text-slate-400 mt-0.5">Not Started</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Secondary Tools Grid */}
-          <div>
-            <p className="text-xs font-medium text-[#788397] dark:text-slate-400 mb-2">
-              Preparation Tools
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {[
-                { id: 'planner' as NavPage, label: 'Planner', icon: CalendarDays },
-                { id: 'revision' as NavPage, label: 'Revision', icon: RotateCcw },
-                { id: 'tests' as NavPage, label: 'Tests', icon: ClipboardCheck },
-                { id: 'mistakes' as NavPage, label: 'Mistakes', icon: AlertCircle },
-                { id: 'resources' as NavPage, label: 'Resources', icon: FolderOpen },
-                { id: 'syllabus' as NavPage, label: 'Syllabus', icon: BookOpen },
-              ].map((tool) => {
-                const Icon = tool.icon;
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => onNavigate(tool.id)}
-                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#F6F8FB] dark:bg-[#1B2C44] hover:bg-[#EEF4FA] dark:hover:bg-[#223754] text-xs font-medium text-[#253247] dark:text-slate-200 transition-colors"
-                  >
-                    <Icon className="w-3.5 h-3.5 text-[#5276A7] dark:text-[#7CC09D] shrink-0" />
-                    <span className="truncate">{tool.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Upcoming Revisions & Recent/Upcoming Tests */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Quick Secondary Tools Grid */}
+                  <div>
+                    <p className="text-xs font-medium text-[#788397] dark:text-slate-400 mb-2">
+                      Preparation Tools
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {[
+                        { id: 'flashcards' as NavPage, label: 'Flashcards', icon: Layers },
+                        { id: 'exam-sim' as NavPage, label: 'Exam Sim', icon: PlayCircle },
+                        { id: 'bookmarks' as NavPage, label: 'Bookmarks', icon: Bookmark },
+                        { id: 'planner' as NavPage, label: 'Planner', icon: CalendarDays },
+                        { id: 'revision' as NavPage, label: 'Revision', icon: RotateCcw },
+                        { id: 'tests' as NavPage, label: 'Tests', icon: ClipboardCheck },
+                        { id: 'mistakes' as NavPage, label: 'Mistakes', icon: AlertCircle },
+                        { id: 'resources' as NavPage, label: 'Resources', icon: FolderOpen },
+                        { id: 'syllabus' as NavPage, label: 'Syllabus', icon: BookOpen },
+                      ].map((tool) => {
+                        const Icon = tool.icon;
+                        return (
+                          <button
+                            key={tool.id}
+                            type="button"
+                            onClick={() => onNavigate(tool.id)}
+                            className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[#F6F8FB] dark:bg-[#1B2C44] hover:bg-[#EEF4FA] dark:hover:bg-[#223754] text-xs font-medium text-[#253247] dark:text-slate-200 transition-colors"
+                          >
+                            <Icon className="w-3.5 h-3.5 text-[#5276A7] dark:text-[#7CC09D] shrink-0" />
+                            <span className="truncate">{tool.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ),
+              revisionsAndTests: (
+                /* Upcoming Revisions & Recent/Upcoming Tests */
+                <section
+                  key="revisionsAndTests"
+                  data-widget-id="revisionsAndTests"
+                  className="lg:col-span-12 grid grid-cols-1 md:grid-cols-2 gap-5"
+                >
         <div className="bg-white dark:bg-[#132033] border border-slate-200 dark:border-[#20324D] rounded-2xl p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
@@ -726,6 +885,11 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
           )}
         </div>
       </section>
+              ),
+            };
+            return widgetMap[widget.id];
+          })}
+      </div>
     </div>
   );
 }

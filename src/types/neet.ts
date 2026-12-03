@@ -324,6 +324,122 @@ export interface PreparationIntelligenceSummary {
   performanceTrendLabel: string;
 }
 
+export type FlashcardStatus = 'unseen' | 'known' | 'difficult';
+
+export interface FlashcardItem {
+  id: string;
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterId: string;
+  chapterName: string;
+  question: string;
+  answer: string;
+  status: FlashcardStatus;
+  reviewCount: number;
+  knownCount: number;
+  isStarter?: boolean;
+  lastReviewedAt: string;
+  createdAt: string;
+}
+
+export type BookmarkSource = 'Mistake' | 'Exam Practice' | 'Self Study';
+
+export interface QuestionBookmark {
+  id: string;
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterId: string;
+  chapterName: string;
+  questionText: string;
+  answerOrSolution: string;
+  source: BookmarkSource;
+  note: string;
+  createdAt: string;
+}
+
+export interface ExamQuestionItem {
+  id: string;
+  classLevel: ClassLevel;
+  subject: SubjectName;
+  chapterId: string;
+  chapterName: string;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+export type ExamSimMode = 'quick15' | 'subject45' | 'full_mock';
+
+export interface ExamAttemptSubjectStats {
+  correct: number;
+  incorrect: number;
+  unattempted: number;
+  score: number;
+  maxMarks: number;
+}
+
+export interface ExamAttempt {
+  id: string;
+  title: string;
+  date: string;
+  mode: ExamSimMode;
+  totalQuestions: number;
+  correctCount: number;
+  incorrectCount: number;
+  unattemptedCount: number;
+  score: number;
+  maxMarks: number;
+  accuracyPct: number;
+  timeTakenSeconds: number;
+  avgSecondsPerQuestion: number;
+  subjectBreakdown: Record<BroadSubject, ExamAttemptSubjectStats>;
+}
+
+export type DashboardWidgetId =
+  | 'countdown'
+  | 'kpis'
+  | 'classCards'
+  | 'subjectTargets'
+  | 'weeklyProgress'
+  | 'chapterOverview'
+  | 'revisionsAndTests';
+
+export interface DashboardWidgetPref {
+  id: DashboardWidgetId;
+  label: string;
+  visible: boolean;
+}
+
+export type OfflineSyncCollection =
+  | 'chapters'
+  | 'tasks'
+  | 'sessions'
+  | 'revisions'
+  | 'tests'
+  | 'mistakes'
+  | 'resources';
+
+export interface OfflineQueueItem {
+  opKey: string;
+  collectionName: OfflineSyncCollection;
+  docId: string;
+  action: 'set' | 'update' | 'delete';
+  data?: Record<string, unknown>;
+  queuedAt: string;
+}
+
+export interface AchievementMilestone {
+  id: string;
+  category: 'Chapters' | 'Streak' | 'Mock Tests' | 'Revision & Flashcards';
+  title: string;
+  description: string;
+  current: number;
+  target: number;
+  progressPct: number;
+  unlocked: boolean;
+}
+
 export type NavPage =
   | 'home'
   | 'syllabus'
@@ -334,6 +450,9 @@ export type NavPage =
   | 'tests'
   | 'mistakes'
   | 'revision'
+  | 'flashcards'
+  | 'bookmarks'
+  | 'exam-sim'
   | 'resources'
   | 'settings'
   | 'profile'
