@@ -307,7 +307,8 @@ export function MistakesView() {
                           <button
                             type="button"
                             onClick={() => {
-                              addBookmark({
+                              if (alreadyBookmarked) return;
+                              const saved = addBookmark({
                                 classLevel: m.classLevel,
                                 subject: m.subject,
                                 chapterId: m.chapterId,
@@ -317,12 +318,15 @@ export function MistakesView() {
                                 source: 'Mistake',
                                 note: `${m.category} (${m.dateRecorded})`,
                               });
-                              setBookmarkFeedbackId(m.id);
-                              window.setTimeout(() => setBookmarkFeedbackId(null), 1800);
+                              if (saved) {
+                                setBookmarkFeedbackId(m.id);
+                                window.setTimeout(() => setBookmarkFeedbackId(null), 1800);
+                              }
                             }}
+                            disabled={alreadyBookmarked}
                             aria-label={`Bookmark mistake ${m.topicOrQuestion}`}
                             title={alreadyBookmarked ? 'Already bookmarked' : 'Bookmark question'}
-                            className={`p-1.5 rounded-lg transition-colors ${
+                            className={`p-1.5 rounded-lg transition-colors disabled:cursor-default ${
                               alreadyBookmarked || bookmarkFeedbackId === m.id
                                 ? 'text-[#548B70] dark:text-[#7CC09D]'
                                 : 'text-slate-400 hover:text-[#23395B] dark:hover:text-[#7CC09D]'

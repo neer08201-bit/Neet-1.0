@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { BiologyDiagramItem } from '../data/biologyDiagrams';
 
@@ -228,6 +228,14 @@ export function BiologyDiagramSvg({
 }: BiologyDiagramSvgProps) {
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  const pinchStartRef = useRef<{ distance: number; zoom: number } | null>(null);
+
+  const getTouchDistance = (touches: React.TouchList) => {
+    if (touches.length < 2) return 0;
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.hypot(dx, dy);
+  };
 
   const renderSvgCanvas = (maxHeightCls: string) => (
     <div className="space-y-3">
@@ -277,6 +285,25 @@ export function BiologyDiagramSvg({
       {/* Scrollable/Zoomable Viewport */}
       <div
         className={`w-full overflow-auto rounded-xl border border-slate-200 dark:border-[#243958] bg-white dark:bg-[#F8FAFC] p-2 ${maxHeightCls}`}
+        style={{ touchAction: 'pan-x pan-y' }}
+        onTouchStart={(event) => {
+          if (event.touches.length >= 2) {
+            pinchStartRef.current = { distance: getTouchDistance(event.touches), zoom };
+          }
+        }}
+        onTouchMove={(event) => {
+          const start = pinchStartRef.current;
+          const distance = getTouchDistance(event.touches);
+          if (!start || distance <= 0 || start.distance <= 0) return;
+          const nextZoom = Math.max(0.75, Math.min(2.25, start.zoom * (distance / start.distance)));
+          setZoom(Number(nextZoom.toFixed(2)));
+        }}
+        onTouchEnd={() => {
+          pinchStartRef.current = null;
+        }}
+        onTouchCancel={() => {
+          pinchStartRef.current = null;
+        }}
       >
         <div
           style={{

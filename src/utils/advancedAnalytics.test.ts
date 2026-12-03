@@ -163,6 +163,9 @@ test('advanced analytics functions calculate accuracy timeline, subject tests, t
   assert.ok(phys);
   assert.equal(phys.mockAvgMarks, 140);
   assert.equal(phys.chapterTestCount, 1);
+  assert.equal(phys.accuracyPct, 80);
+  assert.equal(subjComparison.find((s) => s.subject === 'Chemistry')?.accuracyPct, null);
+  assert.equal(subjComparison.find((s) => s.subject === 'Biology')?.accuracyPct, null);
 
   const examAttempts: ExamAttempt[] = [
     {
@@ -191,6 +194,28 @@ test('advanced analytics functions calculate accuracy timeline, subject tests, t
   assert.equal(pace.benchmarkSeconds, 60);
   assert.equal(pace.totalTimedQuestions, 180 + 25 + 12);
   assert.equal(pace.paceVerdict, 'On NEET Pace');
+
+  const attemptSavedToTests: TestRecord = {
+    ...tests[0],
+    id: 'sim-saved',
+    testName: examAttempts[0].title,
+    date: examAttempts[0].date,
+    testCategory: 'chapter',
+    notes: 'Exam Simulator (83% accuracy, 50s/Q)',
+    correctAnswers: examAttempts[0].correctCount,
+    incorrectAnswers: examAttempts[0].incorrectCount,
+    unattempted: examAttempts[0].unattemptedCount,
+    timeTakenMinutes: 10,
+  };
+  const paceWithSavedAttempt = calculateQuestionTimeAnalysis(
+    [...tests, attemptSavedToTests],
+    examAttempts
+  );
+  assert.equal(paceWithSavedAttempt.totalTimedQuestions, 180 + 25 + 12);
+  assert.equal(
+    calculateSubjectTestComparison(tests, examAttempts).find((s) => s.subject === 'Chemistry')?.accuracyPct,
+    67
+  );
 
   const revisions: RevisionItem[] = [
     {

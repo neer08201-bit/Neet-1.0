@@ -64,6 +64,21 @@ test('solves all 9 physics formulas for primary and inverse variables with corre
 
 test('physics formula solver rejects missing, non-numeric, negative, and division-by-zero inputs', () => {
   assert.throws(
+    () => solvePhysicsFormula('phys_ke', 'not-a-variable', { K: '100', m: '2' }),
+    /valid quantity/i
+  );
+
+  assert.throws(
+    () => solvePhysicsFormula('phys_ke', 'm', { K: '0', v: '5' }),
+    /calculated mass.*greater than 0/i
+  );
+
+  assert.throws(
+    () => solvePhysicsFormula('phys_centripetal', 'm', { Fc: '0', v: '5', r: '2' }),
+    /calculated mass.*greater than 0/i
+  );
+
+  assert.throws(
     () => solvePhysicsFormula('phys_ohm_law', 'I', { V: '12', R: '0' }),
     /greater than 0/i
   );

@@ -475,6 +475,8 @@ export function solvePhysicsFormula(
 ): PhysicsFormulaCalculation {
   const formula = PHYSICS_CALCULATOR_FORMULAS.find((f) => f.id === formulaId);
   if (!formula) throw new Error('Selected formula was not found.');
+  const targetVar = formula.variables.find((v) => v.key === targetKey);
+  if (!targetVar) throw new Error('Select a valid quantity to calculate.');
 
   const knownVars = formula.variables.filter((v) => v.key !== targetKey);
   const parsed: Record<string, number> = {};
@@ -500,5 +502,18 @@ export function solvePhysicsFormula(
     parsed[v.key] = num;
   }
 
-  return formula.solve(targetKey, parsed);
+  const result = formula.solve(targetKey, parsed);
+  if (!Number.isFinite(result.value)) {
+    throw new Error(`The calculated ${targetVar.label} is not finite; check the inputs.`);
+  }
+  if (targetVar.mustBePositive && result.value <= 0) {
+    throw new Error(`Calculated ${targetVar.label} (${targetVar.symbol}) must be greater than 0.`);
+  }
+  if (targetVar.mustBeNonNegative && result.value < 0) {
+    throw new Error(`Calculated ${targetVar.label} (${targetVar.symbol}) cannot be negative.`);
+  }
+  if (targetVar.mustBeNonZero && result.value === 0) {
+    throw new Error(`Calculated ${targetVar.label} (${targetVar.symbol}) cannot be zero.`);
+  }
+  return result;
 }

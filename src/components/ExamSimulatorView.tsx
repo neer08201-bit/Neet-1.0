@@ -150,7 +150,14 @@ export function ExamSimulatorView() {
   const currentQuestion = questions[currentIdx] || null;
 
   const handleBookmarkQuestion = (q: ExamQuestionItem) => {
-    addBookmark({
+    const alreadyBookmarked = bookmarks.some(
+      (bookmark) =>
+        bookmark.chapterId === q.chapterId &&
+        bookmark.questionText.trim().toLowerCase() === q.prompt.trim().toLowerCase()
+    );
+    if (alreadyBookmarked) return false;
+
+    const saved = addBookmark({
       classLevel: q.classLevel,
       subject: q.subject,
       chapterId: q.chapterId,
@@ -160,8 +167,11 @@ export function ExamSimulatorView() {
       source: 'Exam Practice',
       note: 'Saved from NEET Exam Simulator',
     });
-    setBookmarkFeedbackId(q.id);
-    window.setTimeout(() => setBookmarkFeedbackId(null), 1800);
+    if (saved) {
+      setBookmarkFeedbackId(q.id);
+      window.setTimeout(() => setBookmarkFeedbackId(null), 1800);
+    }
+    return saved;
   };
 
   const handleSaveResultToTests = async () => {
@@ -637,10 +647,17 @@ export function ExamSimulatorView() {
               <button
                 type="button"
                 onClick={() => handleBookmarkQuestion(currentQuestion)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#5276A7] dark:text-[#8FB3DF] hover:underline"
+                disabled={bookmarks.some((bookmark) =>
+                  bookmark.chapterId === currentQuestion.chapterId &&
+                  bookmark.questionText.trim().toLowerCase() === currentQuestion.prompt.trim().toLowerCase()
+                )}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#5276A7] dark:text-[#8FB3DF] hover:underline disabled:cursor-default disabled:opacity-70"
               >
                 <Bookmark className="w-3.5 h-3.5" />
-                {bookmarkFeedbackId === currentQuestion.id ? 'Bookmarked' : 'Bookmark'}
+                {bookmarks.some((bookmark) =>
+                  bookmark.chapterId === currentQuestion.chapterId &&
+                  bookmark.questionText.trim().toLowerCase() === currentQuestion.prompt.trim().toLowerCase()
+                ) || bookmarkFeedbackId === currentQuestion.id ? 'Saved' : 'Bookmark'}
               </button>
             </div>
 

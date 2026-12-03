@@ -112,10 +112,13 @@ export interface SubjectTestComparisonRow {
   mockMaxMarks: number;
   chapterTestCount: number;
   mockCount: number;
-  accuracyPct: number;
+  accuracyPct: number | null;
 }
 
-export function calculateSubjectTestComparison(tests: TestRecord[]): SubjectTestComparisonRow[] {
+export function calculateSubjectTestComparison(
+  tests: TestRecord[],
+  examAttempts: ExamAttempt[] = []
+): SubjectTestComparisonRow[] {
   const mockTests = tests.filter((t) => t.testCategory === 'mock');
 
   return (['Physics', 'Chemistry', 'Biology'] as BroadSubject[]).map((subj) => {
@@ -123,6 +126,7 @@ export function calculateSubjectTestComparison(tests: TestRecord[]): SubjectTest
     const chTests = tests.filter(
       (t) =>
         t.testCategory === 'chapter' &&
+        !(t.notes || '').startsWith('Exam Simulator (') &&
         (subj === 'Biology'
           ? t.subject === 'Botany' || t.subject === 'Zoology'
           : t.subject === subj)
@@ -152,16 +156,15 @@ export function calculateSubjectTestComparison(tests: TestRecord[]): SubjectTest
         ? Math.round((mockAvgPct + chScorePct) / 2)
         : mockAvgPct ?? chScorePct ?? 0;
 
-    const accTests = chTests.length > 0 ? chTests : mockTests;
-    const accuracyPct =
-      accTests.length > 0
-        ? Math.round(
-            accTests.reduce(
-              (acc, t) => acc + calculateTestAccuracy(t.correctAnswers, t.incorrectAnswers),
-              0
-            ) / accTests.length
-          )
-        : 0;
+    const subjectAttempts = examAttempts
+      .map((attempt) => attempt.subjectBreakdown[subj])
+      .filter((stats) => stats.correct + stats.incorrect > 0);
+    const accuracySources = chTests.length > 0
+      ? chTests.map((t) => calculateTestAccuracy(t.correctAnswers, t.incorrectAnswers))
+      : subjectAttempts.map((stats) => calculateTestAccuracy(stats.correct, stats.incorrect));
+    const accuracyPct = accuracySources.length > 0
+      ? Math.round(accuracySources.reduce((sum, value) => sum + value, 0) / accuracySources.length)
+      : null;
 
     return {
       subject: subj,
@@ -208,6 +211,13 @@ export function calculateQuestionTimeAnalysis(
   }
 
   for (const a of examAttempts) {
+    const savedAsTest = tests.some(
+      (t) =>
+        t.date === a.date &&
+        t.testName === a.title &&
+        (t.notes || '').startsWith('Exam Simulator (')
+    );
+    if (savedAsTest) continue;
     if (a.totalQuestions > 0 && a.timeTakenSeconds > 0) {
       items.push({
         name: `${a.title} (Sim)`,

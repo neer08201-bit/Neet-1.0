@@ -222,8 +222,8 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
   );
 
   const subjectTestComparison = useMemo(
-    () => calculateSubjectTestComparison(tests),
-    [tests]
+    () => calculateSubjectTestComparison(tests, examAttempts),
+    [tests, examAttempts]
   );
 
   const questionTimeAnalysis = useMemo(
@@ -810,7 +810,7 @@ export function ProgressView({ onNavigate, onOpenChapter }: ProgressViewProps) {
                         {row.mockAvgMarks !== null
                           ? `Mock ${row.mockAvgMarks}/${row.mockMaxMarks} · `
                           : ''}
-                        {row.avgScorePct}% score · {row.accuracyPct}% acc
+                        {row.avgScorePct}% score · {row.accuracyPct === null ? 'accuracy n/a' : `${row.accuracyPct}% acc`}
                       </span>
                     </div>
                     <div className="h-2 bg-slate-200 dark:bg-[#1B2C44] rounded-full overflow-hidden">
