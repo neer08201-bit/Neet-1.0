@@ -269,6 +269,7 @@ interface AppContextValue {
     difficulty: ChapterDifficulty;
     topics: string[];
   }) => Promise<void>;
+  restoreDeletedChapter: (chapterId: string) => Promise<void>;
   deleteChapter: (chapterId: string) => Promise<void>;
 
   // Tasks & Backlog
@@ -1226,6 +1227,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [workspace.chapters, currentUid, isFirebase]
   );
 
+  const restoreDeletedChapter = useCallback(
+    async (chapterId: string) => {
+      const officialChapter = buildInitialChaptersForUser(currentUid).find(
+        (chapter) => chapter.id === chapterId
+      );
+      if (!officialChapter || workspace.chapters.some((chapter) => chapter.id === chapterId)) return;
+
+      setWorkspace((prev) => ({
+        ...prev,
+        chapters: [...prev.chapters, officialChapter],
+      }));
+
+      if (isFirebase) {
+        const path = `users/${currentUid}/chapters/${chapterId}`;
+        try {
+          await setDoc(doc(db, path), {
+            ...officialChapter,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.CREATE, path);
+        }
+      }
+    },
+    [workspace.chapters, currentUid, isFirebase]
+  );
+
   const deleteChapter = useCallback(
     async (chapterId: string) => {
       setWorkspace((prev) => ({
@@ -1965,6 +1994,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateChapterStatus,
       updateChapterMeta,
       addCustomChapter,
+      restoreDeletedChapter,
       deleteChapter,
       addTask,
       toggleTaskCompletion,
@@ -2033,6 +2063,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateChapterStatus,
       updateChapterMeta,
       addCustomChapter,
+      restoreDeletedChapter,
       deleteChapter,
       addTask,
       toggleTaskCompletion,

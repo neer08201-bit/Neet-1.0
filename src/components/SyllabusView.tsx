@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArchiveRestore, ChevronRight, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   ChapterDifficulty,
   ChapterRecord,
@@ -15,6 +15,7 @@ import {
 } from '../utils/calculations';
 import { ChapterDetailView } from './ChapterDetailView';
 import { getSubjectTheme } from '../utils/subjectTheme';
+import { buildInitialChaptersForUser } from '../data/neetSyllabus';
 
 interface SyllabusViewProps {
   initialClass: ClassLevel;
@@ -31,7 +32,7 @@ export function SyllabusView({
   onSelectChapterId,
   onStartFocusForChapter,
 }: SyllabusViewProps) {
-  const { chapters, revisions, tests, addCustomChapter, deleteChapter } = useApp();
+  const { chapters, profile, revisions, tests, addCustomChapter, restoreDeletedChapter, deleteChapter } = useApp();
   const [classLevel, setClassLevel] = useState<ClassLevel>(initialClass);
   const [subject, setSubject] = useState<SubjectName>('Physics');
   const [search, setSearch] = useState('');
@@ -83,6 +84,15 @@ export function SyllabusView({
         ? c.name.toLowerCase().includes(search.trim().toLowerCase()) ||
           c.topics.some((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()))
         : true
+    )
+    .sort((a, b) => a.order - b.order);
+
+  const deletedOfficialChapters = buildInitialChaptersForUser(profile.uid)
+    .filter(
+      (chapter) =>
+        chapter.classLevel === classLevel &&
+        chapter.subject === subject &&
+        !chapters.some((existing) => existing.id === chapter.id)
     )
     .sort((a, b) => a.order - b.order);
 
@@ -268,6 +278,47 @@ export function SyllabusView({
             ))}
           </div>
         </div>
+
+        {deletedOfficialChapters.length > 0 && (
+          <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/20 p-3.5 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <ArchiveRestore className="w-4 h-4 mt-0.5 text-amber-700 dark:text-amber-300 shrink-0" />
+              <div>
+                <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                  Restore deleted official chapters
+                </h3>
+                <p className="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5">
+                  Restore a chapter to its original syllabus position. Your other chapters and saved progress will not be changed.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {deletedOfficialChapters.map((chapter) => (
+                <div
+                  key={chapter.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-white/70 dark:bg-[#132033]/70 px-3 py-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-mono text-amber-700 dark:text-amber-300 tabular-nums">
+                      {String(chapter.order).padStart(2, '0')}.
+                    </span>
+                    <span className="text-sm font-medium text-[#253247] dark:text-slate-100 truncate">
+                      {chapter.name}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void restoreDeletedChapter(chapter.id)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+                  >
+                    <ArchiveRestore className="w-3.5 h-3.5" />
+                    Restore chapter
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Chapters List */}
         {filteredChapters.length === 0 ? (
