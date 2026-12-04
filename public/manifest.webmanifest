@@ -11,19 +11,19 @@
   "categories": ["education", "productivity"],
   "icons": [
     {
-      "src": "/Neet-1.0/icons/icon-192.png",
+      "src": "/Neet-1.0/icons/icon-192-v2-0-1.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/Neet-1.0/icons/icon-512.png",
+      "src": "/Neet-1.0/icons/icon-512-v2-0-1.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     }
     ,{
-      "src": "/Neet-1.0/icons/icon-512-maskable.png",
+      "src": "/Neet-1.0/icons/icon-512-maskable-v2-0-1.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
