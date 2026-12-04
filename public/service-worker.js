@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neet-tracker-pwa-v4';
+const CACHE_NAME = 'neet-tracker-pwa-v5';
 const FALLBACK_PAGE = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEET TRACKER</title><style>body{font-family:system-ui,sans-serif;background:#0B1930;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}main{max-width:28rem}h1{font-size:1.6rem}p{line-height:1.6;color:#d7e2f4}</style><main><h1>NEET TRACKER is offline</h1><p>Reconnect to the internet to load uncached app resources.</p></main>`;
 
 function scopePath() {

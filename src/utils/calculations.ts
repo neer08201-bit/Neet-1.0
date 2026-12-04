@@ -666,7 +666,9 @@ export function calculateCountdownParts(
     return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
   }
   const [y, m, d] = targetDateStr.split('-').map(Number);
-  const target = new Date(y, (m || 1) - 1, d || 1, 14, 0, 0, 0); // 2:00 PM exam start
+  // NEET's displayed start time is 2:00 PM in India Standard Time (UTC+05:30),
+  // regardless of the device's configured timezone.
+  const target = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 8, 30, 0, 0));
   const diffMs = target.getTime() - now.getTime();
   if (Number.isNaN(diffMs) || diffMs <= 0) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
@@ -1094,5 +1096,4 @@ export function calculatePreparationIntelligence(params: {
     performanceTrendLabel,
   };
 }
-
 

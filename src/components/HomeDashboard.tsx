@@ -343,7 +343,7 @@ export function HomeDashboard({ onNavigate, onOpenClassSyllabus }: HomeDashboard
             <p className="text-xs text-[#788397] dark:text-slate-400">
               {countdown.expired
                 ? 'Exam target date reached — update target date for your next attempt.'
-                : 'Live countdown to 2:00 PM exam start'}
+                : 'Live countdown to 2:00 PM IST exam start'}
             </p>
           </div>
         </div>

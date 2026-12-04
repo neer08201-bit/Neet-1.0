@@ -374,11 +374,26 @@ test('getRecentMonthBuckets handles 31st day of month without skipping February'
 
 test('getDefaultNeetExamDate picks first Sunday of May and calculateCountdownParts computes remaining time', () => {
   assert.equal(getDefaultNeetExamDate(2027), '2027-05-02');
-  const now = new Date(2027, 4, 1, 14, 0, 0); // May 1, 2027 14:00 (1 day before exam)
+  const now = new Date(Date.UTC(2027, 4, 1, 8, 30, 0)); // May 1, 2027 14:00 IST (1 day before exam)
   const parts = calculateCountdownParts('2027-05-02', now);
   assert.equal(parts.expired, false);
   assert.equal(parts.days, 1);
   assert.equal(parts.hours, 0);
+
+  const oneSecondBeforeStart = calculateCountdownParts(
+    '2027-05-02',
+    new Date(Date.UTC(2027, 4, 2, 8, 29, 59))
+  );
+  assert.deepEqual(oneSecondBeforeStart, {
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 1,
+    expired: false,
+  });
+
+  const atStart = calculateCountdownParts('2027-05-02', new Date(Date.UTC(2027, 4, 2, 8, 30)));
+  assert.equal(atStart.expired, true);
   const past = calculateCountdownParts('2025-05-04', new Date(2026, 0, 1));
   assert.equal(past.expired, true);
 });
@@ -679,5 +694,4 @@ test('calculateWeeklyReport and calculatePreparationIntelligence compute accurat
   assert.equal(intel.chaptersPendingRevision.some((c) => c.chapterId === 'p1'), true);
   assert.ok((intel.performanceDeltaPct || 0) > 15);
 });
-
 
